@@ -30,6 +30,8 @@ const OPEN_KEY = 'pack-it-maurice-open' // survives a reload of this tab, but no
 let savedFiles: Record<FileSlot, LoadedArtwork | null> = { artwork: null, foil: null }
 let savedNames: Project['files'] = { artwork: null, foil: null }
 let changed = false
+/** True when the last save had to do without a new picture, because the 3D view wasn't ready or wasn't shown. */
+let pictureDue = false
 /** True while a project is being put into the editor, so that doesn't count as a change by the user. */
 let loading = false
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -100,23 +102,29 @@ async function write() {
     names[slot] = nowFiles[slot]?.name ?? null
   }
   const project: Project = { ...snapshot(), id: current.id, name: current.name, created: current.created, updated: Date.now(), files: names, thumb: before?.thumb ?? null }
-  try {
-    project.thumb = (await takePicture()) ?? project.thumb
-  } catch {
-    // The old picture will do.
-  }
+  const picture = await takePicture().catch(() => null)
+  pictureDue = !picture
+  if (picture) project.thumb = picture
   try {
     await putProject(project, files)
     savedFiles = nowFiles
     savedNames = names
     useProjects.setState((p) => ({ list: [project, ...p.list.filter((q) => q.id !== project.id)], status: changed ? 'saving' : 'saved' }))
     if (!before) askToKeep()
+    // On a slow device the first save can come before the 3D view has started, so try again shortly.
+    if (pictureDue && !changed && s.view !== 'dieline') timer = setTimeout(retakePicture, 1500)
   } catch (err) {
     changed = true
     useProjects.setState({ status: 'failed' })
     const full = (err as DOMException)?.name === 'QuotaExceededError'
     s.notify(full ? 'This device is out of space, so your latest changes are not saved. Delete an old packaging on the home screen.' : 'Your latest changes could not be saved on this device.', 'error')
   }
+}
+
+function retakePicture() {
+  if (!pictureDue || !useProjects.getState().current) return
+  changed = true
+  void save()
 }
 
 /** Asks the browser not to clear the saved work when the device runs low on space. */
@@ -164,6 +172,7 @@ export async function startProject(templateId: string, keep = false) {
   savedFiles = { artwork: null, foil: null }
   savedNames = { artwork: null, foil: null }
   changed = false
+  pictureDue = false
   enter({ id: newId(), name: freeName(t.name), created: Date.now() }, true)
   loading = false
   if (keep) touch()
@@ -203,6 +212,7 @@ export async function openProject(id: string) {
     s.setFoilMask(loaded.foil)
     savedFiles = loaded
     changed = false
+    pictureDue = !p.thumb
     enter({ id: p.id, name: p.name, created: p.created }, false)
   } catch (err) {
     useProjects.setState({ opening: null, screen: 'home' })
@@ -214,6 +224,7 @@ export async function openProject(id: string) {
 
 async function leave() {
   if (useProjects.getState().screen !== 'editor') return
+  if (pictureDue) changed = true
   await save()
   sessionStorage.removeItem(OPEN_KEY)
   loading = true
@@ -307,6 +318,11 @@ export async function startUp() {
   started = true
   useStore.subscribe((now, before) => {
     const same = (['templateId', 'bleed', 'safe', 'look', 'finish', 'lighting', 'backdrop', 'artwork', 'foilMask', 'foilStyle', 'relief'] as const).every((k) => now[k] === before[k])
+    // Coming back to the 3D view after working on the dieline alone.
+    if (pictureDue && now.view !== before.view && now.view !== 'dieline' && !loading) {
+      clearTimeout(timer)
+      timer = setTimeout(retakePicture, 1200)
+    }
     if (!same || now.params[now.templateId] !== before.params[before.templateId]) touch()
   })
   useVideo.subscribe(touch)
