@@ -2,16 +2,18 @@ import * as THREE from 'three'
 import type { Bounds } from '../dieline/geometry'
 import { boundsOf, polyCentroid } from '../dieline/geometry'
 import type { Dieline, Face, Panel, Piece, Pt } from '../dieline/types'
+import { stackLayers, type Sheet } from './stacking'
 
 /** Dieline is in mm with y down; 3D uses y up. */
 const to3 = (p: Pt) => new THREE.Vector3(p[0], -p[1], 0)
 
-interface Node {
+interface Node extends Sheet {
   panel: Panel
-  group: THREE.Group
   axis: THREE.Vector3
   /** Signed full fold angle in radians. */
   angle: number
+  /** Moves the board, and any window film, to its layer. */
+  setLayer: (z: number) => void
 }
 
 /** A sphere round the product, in mm. Used to frame the camera. */
@@ -151,8 +153,8 @@ export function buildFoldModel(
     front.receiveShadow = back.receiveShadow = true
     // A flap folded flat back on itself ends up facing the other way, so its layers stack the other way too.
     const offset = -(panel.layer ?? 0) * gap * (Math.abs(panel.fold ?? 90) > 135 ? -1 : 1)
-    front.position.z = back.position.z = offset
     group.add(front, back)
+    const films: THREE.Mesh[] = []
 
     // Windows get a clear plastic film just inside the board.
     for (const [i, hole] of (panel.holes ?? []).entries()) {
@@ -163,7 +165,7 @@ export function buildFoldModel(
       )
       geometries.push(filmGeo)
       const film = new THREE.Mesh(filmGeo, filmMaterial)
-      film.position.z = offset - gap * 0.6
+      films.push(film)
       group.add(film)
     }
 
@@ -178,7 +180,19 @@ export function buildFoldModel(
       const s = new THREE.Vector3().crossVectors(axis, c).z
       angle = -Math.sign(s || 1) * THREE.MathUtils.degToRad(panel.fold ?? 90)
     }
-    nodes.set(panel.id, { panel, group, axis, angle })
+    nodes.set(panel.id, {
+      panel,
+      group,
+      axis,
+      angle,
+      kind: panel.kind,
+      outline: panel.poly.map((p): Pt => [p[0] - origin.x, -p[1] - origin.y]),
+      z: offset,
+      setLayer: (z) => {
+        front.position.z = back.position.z = z
+        for (const film of films) film.position.z = z - gap * 0.6
+      },
+    })
   }
 
   const ramp = (p: number, from: number, to: number) => smooth(THREE.MathUtils.clamp((p - from) / (to - from), 0, 1))
@@ -202,6 +216,19 @@ export function buildFoldModel(
     }
     // Flat sheets stand up facing the camera, then lie down if that's how the product sits.
     for (const s of stands) s.group.quaternion.identity().slerp(s.turn, ramp(progress, 0, 0.45))
+  }
+
+  // Panels that lie flat against each other need a sensible order: a closing flap goes on the outside.
+  for (const s of stands) {
+    const mine = [...nodes.values()].filter((n) => rootOf(n.panel).id === s.piece.root)
+    const pose = (progress: number) => {
+      rotate(progress * FOLDED_BY)
+      s.group.updateMatrixWorld(true)
+    }
+    // The root has no fold line of its own.
+    const sheets = mine.map((n): Sheet => (n.panel.hinge ? n : { ...n, axis: null }))
+    stackLayers(sheets, pose, Math.min(0.35, gap), 2 + dieline.thickness * 2)
+    sheets.forEach((sheet, i) => mine[i].setLayer(sheet.z))
   }
 
   // Measure every step of the fold, so that the model always sits on the floor and stays centred.

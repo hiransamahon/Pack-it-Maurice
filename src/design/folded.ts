@@ -229,7 +229,7 @@ export function buildFolded(shape: FoldedShape, calc: Calc): Dieline {
       parent: p.on?.panel,
       hinge: q.hinge,
       fold: folds.get(p.id),
-      layer: p.layer ?? (p.role === 'wall' || p.role === 'lid' ? 0 : 1),
+      layer: p.layer ?? (p.role === 'tuck' || p.role === 'dust' || p.role === 'glue' ? 1 : 0),
       timing: timing.get(p.id),
       holes: q.holes.length ? q.holes : undefined,
       openHoles: q.holes.length ? q.open : undefined,
