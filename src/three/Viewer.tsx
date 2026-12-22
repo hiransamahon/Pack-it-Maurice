@@ -7,6 +7,8 @@ import { isDark, useStore } from '../store'
 import { usePlay } from '../video/store'
 import { VideoDriver } from '../video/VideoDriver'
 import { buildFoldModel, type BuiltModel } from './foldModel'
+import { buildRoundModel } from './roundModel'
+import { buildSoftModel } from './softModel'
 import { buildWrapModel } from './wrapModel'
 import { fitDistance, moveControls, S, viewerApi, type Controls } from './camera'
 import { outsideMaterial } from './finish'
@@ -43,9 +45,10 @@ function Product({ geom, onSize }: { geom: DielineGeometry; onSize: (v: THREE.Ve
 
   const model: BuiltModel = useMemo(() => {
     const d = geom.dieline
-    return d.mode === 'wrap' && d.wrap
-      ? buildWrapModel(d.wrap, geom.doc, outside, inside)
-      : buildFoldModel(d, geom.doc, outside, inside)
+    if (d.round) return buildRoundModel(d.round, geom.doc, outside, inside)
+    if (d.soft) return buildSoftModel(d.soft, geom.doc, outside, inside)
+    if (d.wrap) return buildWrapModel(d.wrap, geom.doc, outside, inside)
+    return buildFoldModel(d, geom.doc, outside, inside)
   }, [geom, outside, inside])
 
   useEffect(() => () => model.dispose(), [model])
@@ -194,7 +197,7 @@ export default function Viewer({ geom }: { geom: DielineGeometry }) {
         maxPolarAngle={Math.PI * 0.95}
         onStart={() => usePlay.getState().playing && usePlay.setState({ playing: false })}
       />
-      <CameraRig size={size} frontal={geom.dieline.mode === 'wrap'} />
+      <CameraRig size={size} frontal={geom.dieline.mode !== 'fold'} />
       <FoldPlayer />
       <VideoDriver />
     </Canvas>

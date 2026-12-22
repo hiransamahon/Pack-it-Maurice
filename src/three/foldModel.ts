@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { Bounds } from '../dieline/geometry'
-import { polyCentroid } from '../dieline/geometry'
-import type { Dieline, Panel, Pt } from '../dieline/types'
+import { boundsOf, polyCentroid } from '../dieline/geometry'
+import type { Dieline, Face, Panel, Piece, Pt } from '../dieline/types'
 
 /** Dieline is in mm with y down; 3D uses y up. */
 const to3 = (p: Pt) => new THREE.Vector3(p[0], -p[1], 0)
@@ -36,6 +36,25 @@ export const extentOf = (size: THREE.Vector3): Extent => ({
   radius: size.length() / 2,
 })
 
+/** How to turn a sheet that faces the camera so its printed side faces another way. */
+const TURN: Record<Face, [number, number]> = {
+  front: [0, 0],
+  back: [0, 180],
+  left: [0, -90],
+  right: [0, 90],
+  up: [-90, 0],
+  down: [90, 0],
+}
+
+/** One separate sheet, which folds on its own and is then put in its place. */
+interface Stand {
+  piece: Piece
+  group: THREE.Group
+  turn: THREE.Quaternion
+  /** Middle of the piece on the flat sheet. */
+  flatX: number
+}
+
 const TUCK_SQUEEZE = THREE.MathUtils.degToRad(25)
 
 const smooth = (t: number) => t * t * (3 - 2 * t)
@@ -68,9 +87,22 @@ export function buildFoldModel(
     depthWrite: false,
   })
 
-  const pivot = new THREE.Group() // folds happen inside this
-  const outer = new THREE.Group() // centres the folded product on the floor
-  outer.add(pivot)
+  const outer = new THREE.Group()
+  const roots = dieline.panels.filter((p) => !p.parent)
+  const rootOf = (p: Panel): Panel => (p.parent ? rootOf(byId.get(p.parent)!) : p)
+  const pieces: Piece[] = dieline.pieces ?? roots.slice(0, 1).map((r) => ({ root: r.id, face: 'front', lift: 0, shift: [0, 0], enters: 'above' }))
+  const stands = pieces.map((piece): Stand => {
+    const [rx, ry] = TURN[piece.face]
+    const b = boundsOf(dieline.panels.filter((p) => rootOf(p).id === piece.root).map((p) => p.poly))
+    const group = new THREE.Group()
+    outer.add(group)
+    return {
+      piece,
+      group,
+      turn: new THREE.Quaternion().setFromEuler(new THREE.Euler(THREE.MathUtils.degToRad(rx), THREE.MathUtils.degToRad(ry), 0)),
+      flatX: (b.minX + b.maxX) / 2,
+    }
+  })
 
   const origins = new Map<string, THREE.Vector3>()
   const originOf = (p: Panel) => (p.hinge ? to3(p.hinge[0]) : new THREE.Vector3())
@@ -91,7 +123,12 @@ export function buildFoldModel(
     const parentNode = panel.parent ? nodes.get(panel.parent) : undefined
     const parentOrigin = panel.parent ? origins.get(panel.parent)! : new THREE.Vector3()
     group.position.copy(origin).sub(parentOrigin)
-    ;(parentNode ? parentNode.group : pivot).add(group)
+    if (parentNode) parentNode.group.add(group)
+    else {
+      // The sheet turns about the middle of its root panel.
+      group.position.sub(to3(polyCentroid(panel.poly)))
+      stands.find((s) => s.piece.root === panel.id)?.group.add(group)
+    }
 
     // Panel surface, positioned relative to the hinge origin.
     const shape = new THREE.Shape(panel.poly.map((p) => new THREE.Vector2(p[0] - origin.x, -p[1] - origin.y)))
@@ -112,12 +149,14 @@ export function buildFoldModel(
     const back = new THREE.Mesh(geo, inside)
     front.castShadow = back.castShadow = true
     front.receiveShadow = back.receiveShadow = true
-    const offset = -(panel.layer ?? 0) * gap
+    // A flap folded flat back on itself ends up facing the other way, so its layers stack the other way too.
+    const offset = -(panel.layer ?? 0) * gap * (Math.abs(panel.fold ?? 90) > 135 ? -1 : 1)
     front.position.z = back.position.z = offset
     group.add(front, back)
 
     // Windows get a clear plastic film just inside the board.
-    for (const hole of panel.holes ?? []) {
+    for (const [i, hole] of (panel.holes ?? []).entries()) {
+      if (panel.openHoles?.[i]) continue
       const filmGeo = new THREE.ShapeGeometry(
         new THREE.Shape(hole.map((p) => new THREE.Vector2(p[0] - origin.x, -p[1] - origin.y))),
         8,
@@ -142,7 +181,13 @@ export function buildFoldModel(
     nodes.set(panel.id, { panel, group, axis, angle })
   }
 
-  const rotate = (progress: number) => {
+  const ramp = (p: number, from: number, to: number) => smooth(THREE.MathUtils.clamp((p - from) / (to - from), 0, 1))
+  // With several sheets, each folds first and then they come together.
+  const several = stands.length > 1
+  const FOLDED_BY = several ? 0.6 : 1
+
+  const rotate = (overall: number) => {
+    const progress = Math.min(1, overall / FOLDED_BY)
     const done = (n: Node) => {
       const [t0, t1] = n.panel.timing ?? [0, 1]
       return smooth(THREE.MathUtils.clamp((progress - t0) / Math.max(1e-3, t1 - t0), 0, 1))
@@ -155,32 +200,61 @@ export function buildFoldModel(
       if (lid) angle += Math.sign(n.angle) * done(n) * Math.min(TUCK_SQUEEZE, Math.abs(lid.angle) * (1 - done(lid)))
       n.group.quaternion.setFromAxisAngle(n.axis, angle)
     }
+    // Flat sheets stand up facing the camera, then lie down if that's how the product sits.
+    for (const s of stands) s.group.quaternion.identity().slerp(s.turn, ramp(progress, 0, 0.45))
   }
 
-  // Measure the flat sheet and the folded product, so that at every step of the fold the
-  // model sits on the floor and stays centred.
-  const measure = (progress: number) => {
-    rotate(progress)
-    pivot.position.set(0, 0, 0)
-    pivot.updateMatrixWorld(true)
-    // Exact corners: the quick estimate is too big while flaps are at an angle, which would make the box float.
-    return new THREE.Box3().setFromObject(pivot, true)
+  // Measure every step of the fold, so that the model always sits on the floor and stays centred.
+  const STEPS = several ? 48 : 24
+  const boxes = Array.from({ length: STEPS + 1 }, (_, i) => {
+    rotate(i / STEPS)
+    return stands.map((s) => {
+      s.group.position.set(0, 0, 0)
+      s.group.updateMatrixWorld(true)
+      // Exact corners: the quick estimate is too big while flaps are at an angle, which would make the box float.
+      return new THREE.Box3().setFromObject(s.group, true)
+    })
+  })
+  const sizeOf = (b: THREE.Box3) => b.getSize(new THREE.Vector3())
+  const finals = boxes[STEPS].map(sizeOf)
+
+  /** Where the bottom centre of a sheet goes at some moment. */
+  const spotOf = (k: number, p: number): THREE.Vector3 => {
+    const main = stands[0]
+    if (k === 0) return new THREE.Vector3(main.flatX, main.piece.lift, 0)
+    const { piece, flatX } = stands[k]
+    const end = new THREE.Vector3(main.flatX + piece.shift[0], piece.lift, piece.shift[1])
+    const near = end.clone()
+    if (piece.enters === 'above') near.y = Math.max(end.y, finals[0].y) + 12
+    else if (piece.enters === 'front') near.z = finals[0].z / 2 + finals[k].z / 2 + 15
+    else near.x = main.flatX + finals[0].x / 2 + finals[k].x / 2 + 15
+    const over = ramp(p, 0.66, 0.84)
+    const at = new THREE.Vector3(flatX, near.y * ramp(p, 0.56, 0.72), 0)
+    at.x += (near.x - at.x) * over
+    at.z += (near.z - at.z) * over
+    return at.lerp(end, ramp(p, 0.84, 1))
   }
-  const flatBox = measure(0)
-  const foldedBox = measure(1)
-  const size = foldedBox.getSize(new THREE.Vector3())
-  const place = (box: THREE.Box3) => {
-    const c = box.getCenter(new THREE.Vector3())
-    return new THREE.Vector3(-c.x, -box.min.y, -c.z)
+
+  const arrange = (i: number) => {
+    const spots = stands.map((_, k) => {
+      const b = boxes[i][k]
+      const c = b.getCenter(new THREE.Vector3())
+      return spotOf(k, i / STEPS).sub(new THREE.Vector3(c.x, b.min.y, c.z))
+    })
+    const all = new THREE.Box3()
+    boxes[i].forEach((b, k) => all.union(b.clone().translate(spots[k])))
+    const c = all.getCenter(new THREE.Vector3())
+    const shift = new THREE.Vector3(-c.x, -all.min.y, -c.z)
+    return { spots: spots.map((s) => s.add(shift)), size: sizeOf(all) }
   }
-  // Where the sheet has to stand at each step of the fold. When flat, it stands upright facing the camera.
-  const STEPS = 24
-  const spots = Array.from({ length: STEPS + 1 }, (_, i) => place(measure(i / STEPS)))
+  const steps = boxes.map((_, i) => arrange(i))
+  const size = steps[STEPS].size
   const setFold = (progress: number) => {
-    const x = THREE.MathUtils.clamp(progress, 0, 1) * STEPS
+    const p = THREE.MathUtils.clamp(progress, 0, 1)
+    const x = p * STEPS
     const i = Math.min(STEPS - 1, Math.floor(x))
-    rotate(progress)
-    pivot.position.lerpVectors(spots[i], spots[i + 1], x - i)
+    rotate(p)
+    stands.forEach((s, k) => s.group.position.lerpVectors(steps[i].spots[k], steps[i + 1].spots[k], x - i))
   }
   setFold(1)
 
@@ -188,7 +262,7 @@ export function buildFoldModel(
     object: outer,
     size,
     folded: extentOf(size),
-    flat: extentOf(flatBox.getSize(new THREE.Vector3())),
+    flat: extentOf(steps[0].size),
     setFold,
     dispose: () => {
       geometries.forEach((g) => g.dispose())
