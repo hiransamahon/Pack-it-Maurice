@@ -64,6 +64,9 @@ function Product({ geom, onSize }: { geom: DielineGeometry; onSize: (v: THREE.Ve
   useEffect(() => {
     viewerApi.built = model
     onSize(model.size)
+    return () => {
+      viewerApi.built = undefined
+    }
   }, [model, onSize])
 
   return <primitive object={model.object} scale={S} />

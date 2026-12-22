@@ -19,6 +19,9 @@ export type Relief = 'flat' | 'raised' | 'pressed'
 
 export const DEFAULT_BACKDROP = '#eef5fc'
 
+/** How a new packaging looks to begin with. */
+export const STYLING = { bleed: 3, safe: 3, look: 'names', finish: 'satin', lighting: 'studio', backdrop: DEFAULT_BACKDROP, foilStyle: 'gold', relief: 'flat' } as const
+
 /** What she is asking Claude for. Kept between visits, because she leaves the app to talk to Claude. */
 export interface Idea {
   mode: 'new' | 'change' | null
@@ -62,8 +65,8 @@ interface State {
   resetParams: () => void
   set: (patch: Partial<State>) => void
   toggleLayer: (k: LayerKey) => void
-  /** Saves a design and opens it. */
-  addDesign: (source: string) => void
+  /** Adds a design to the shapes the app knows, and returns its id. */
+  addDesign: (source: string) => string
   removeDesign: (id: string) => void
   setIdea: (patch: Partial<Idea>) => void
   setArtwork: (a: LoadedArtwork | null) => void
@@ -81,12 +84,7 @@ export const useStore = create<State>()(
       templateId: TEMPLATES[0].id,
       params: Object.fromEntries(TEMPLATES.map((t) => [t.id, defaultParams(t)])),
       units: 'mm',
-      bleed: 3,
-      safe: 3,
-      look: 'names',
-      finish: 'satin',
-      lighting: 'studio',
-      backdrop: DEFAULT_BACKDROP,
+      ...STYLING,
       view: 'split',
       fold: 1,
       playing: false,
@@ -94,8 +92,6 @@ export const useStore = create<State>()(
       showArtworkOn2D: true,
       artwork: null,
       foilMask: null,
-      foilStyle: 'gold',
-      relief: 'flat',
       designs: [],
       idea: NO_IDEA,
       toast: null,
@@ -117,9 +113,8 @@ export const useStore = create<State>()(
       addDesign: (source) => {
         const design: SavedDesign = { id: `design-${Date.now().toString(36)}`, source }
         const t = designTemplate(design)
-        if (!t) return
-        set((s) => ({ designs: [...s.designs, design], params: { ...s.params, [design.id]: defaultParams(t) } }))
-        get().setTemplate(design.id)
+        if (t) set((s) => ({ designs: [...s.designs, design], params: { ...s.params, [design.id]: defaultParams(t) } }))
+        return design.id
       },
       removeDesign: (id) => {
         if (get().templateId === id) get().setTemplate(TEMPLATES[0].id)

@@ -2,7 +2,10 @@ import { Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } fr
 import { computeGeometry, type DielineGeometry } from './dieline/geometry'
 import { TEMPLATES, defaultParams } from './dieline/templates'
 import { specOf } from './design/build'
-import { DescribeDialog, iconFor } from './design/DescribeDialog'
+import { DescribeDialog } from './design/DescribeDialog'
+import { iconFor } from './design/icon'
+import { Home, ProjectName } from './projects/Home'
+import { goHome, startProject, startUp, useProjects } from './projects/store'
 import { ACCEPTED, loadArtwork } from './artwork/load'
 import { buildSvg } from './export/svg'
 import { buildIllustratorScript } from './export/illustrator'
@@ -35,7 +38,40 @@ const BACKDROPS: [string, string][] = [
 const fmt = (n: number) => String(Math.round(n * 10) / 10)
 
 export default function App() {
+  const screen = useProjects((s) => s.screen)
+  useEffect(() => {
+    void startUp()
+  }, [])
+
+  // A file dropped outside a drop zone must never replace the app's page.
+  useEffect(() => {
+    const over = (e: DragEvent) => e.preventDefault()
+    const drop = (e: DragEvent) => {
+      e.preventDefault()
+      const file = e.dataTransfer?.files?.[0]
+      if (file?.type.startsWith('audio/') && useStore.getState().view === 'video') pickMusic(file)
+    }
+    window.addEventListener('dragover', over)
+    window.addEventListener('drop', drop)
+    return () => {
+      window.removeEventListener('dragover', over)
+      window.removeEventListener('drop', drop)
+    }
+  }, [])
+
+  return (
+    <>
+      {screen === 'home' && <Home />}
+      {screen === 'editor' && <Editor />}
+      <DescribeDialog />
+      <Toast />
+    </>
+  )
+}
+
+function Editor() {
   const s = useStore()
+  const name = useProjects((p) => p.current?.name)
   const template = findTemplate(s.templateId, s.designs) ?? TEMPLATES[0]
   const params = s.params[template.id] ?? defaultParams(template)
   const design = s.designs.find((d) => d.id === template.id)
@@ -63,8 +99,8 @@ export default function App() {
       : geom.dieline.mode === 'wrap'
         ? `label ${flat} for Ø${fmt(Number(p.diameter))} mm ${p.container}`
         : `${fmt(Number(p.length))} × ${fmt(Number(p.width))} × ${fmt(Number(p.height))} mm`
-    return `${template.name} · ${dims} · bleed ${s.bleed} mm`
-  }, [template, params, design, geom, s.bleed])
+    return `${name || template.name} · ${dims} · bleed ${s.bleed} mm`
+  }, [name, template, params, design, geom, s.bleed])
 
   const fileBase = useMemo(() => {
     const p = params
@@ -72,30 +108,14 @@ export default function App() {
       design || geom.dieline.mode === 'wrap'
         ? `${Math.round(geom.flat.width)}x${Math.round(geom.flat.height)}`
         : `${Math.round(Number(p.length))}x${Math.round(Number(p.width))}x${Math.round(Number(p.height))}`
-    return `${safeName(template.name) || 'design'}_${dims}`
-  }, [template, params, design, geom])
+    return `${safeName(name || template.name) || 'design'}_${dims}`
+  }, [name, template, params, design, geom])
 
   const docW = geom.doc.maxX - geom.doc.minX
   const docH = geom.doc.maxY - geom.doc.minY
   const inStudio = s.view === 'video'
   const aspect = useVideo((v) => v.aspect)
   const foldable = geom.dieline.mode === 'fold'
-
-  // A file dropped outside a drop zone must never replace the app's page.
-  useEffect(() => {
-    const over = (e: DragEvent) => e.preventDefault()
-    const drop = (e: DragEvent) => {
-      e.preventDefault()
-      const file = e.dataTransfer?.files?.[0]
-      if (file?.type.startsWith('audio/') && useStore.getState().view === 'video') pickMusic(file)
-    }
-    window.addEventListener('dragover', over)
-    window.addEventListener('drop', drop)
-    return () => {
-      window.removeEventListener('dragover', over)
-      window.removeEventListener('drop', drop)
-    }
-  }, [])
 
   const exportFile = async (kind: 'jsx' | 'svg' | 'pdf' | 'png3d') => {
     try {
@@ -114,12 +134,13 @@ export default function App() {
   return (
     <div className={`app ${inStudio ? 'video' : ''}`}>
       <header className="topbar">
-        <div className="brand">
+        <button className="brand" onClick={goHome} title="Back to all your packaging">
           <Logo />
           <span className="name">
             Pack it <em>Maurice</em>
           </span>
-        </div>
+          <span className="to-home">Home</span>
+        </button>
         <Segmented<ViewMode>
           value={s.view}
           onChange={(view) => s.set({ view })}
@@ -130,6 +151,7 @@ export default function App() {
             { value: 'video', label: 'Video' },
           ]}
         />
+        <ProjectName />
         <div className="topbar-right">
           <Segmented<Units>
             small
@@ -153,22 +175,19 @@ export default function App() {
                 <button
                   key={t.id}
                   className={`shape ${t.id === template.id ? 'active' : ''}`}
-                  onClick={() => s.setTemplate(t.id)}
+                  onClick={() => t.id !== template.id && switchShape(t.id)}
                   title={t.description}
                 >
                   <ShapeIcon id={t.id} />
                   <span>{t.name}</span>
                 </button>
               ))}
-              {s.designs.map((d) => {
-                const own = specOf(d)!
-                return (
-                  <button key={d.id} className={`shape ${d.id === template.id ? 'active' : ''}`} onClick={() => s.setTemplate(d.id)} title={own.about}>
-                    <ShapeIcon id={iconFor(own)} />
-                    <span>{own.name}</span>
-                  </button>
-                )
-              })}
+              {spec && (
+                <button className="shape active" title={spec.about}>
+                  <ShapeIcon id={iconFor(spec)} />
+                  <span>{spec.name}</span>
+                </button>
+              )}
             </div>
             <p className="muted small">{template.description}</p>
             <button className="btn wide idea" onClick={() => s.setIdea({ mode: 'new' })}>
@@ -195,12 +214,9 @@ export default function App() {
                   ))}
                 </ul>
               )}
-              <div className="row">
-                <button className="btn wide" onClick={() => s.setIdea({ mode: 'change' })}>
-                  Change with Claude
-                </button>
-                <DeleteDesign key={template.id} onDelete={() => s.removeDesign(template.id)} />
-              </div>
+              <button className="btn wide" onClick={() => s.setIdea({ mode: 'change' })}>
+                Change with Claude
+              </button>
             </Section>
           )}
 
@@ -420,25 +436,15 @@ export default function App() {
       )}
 
       <ExportDialog />
-      <DescribeDialog />
-      <Toast />
     </div>
   )
 }
 
-/** Asks once more before a design is gone for good. */
-function DeleteDesign({ onDelete }: { onDelete: () => void }) {
-  const [sure, setSure] = useState(false)
-  useEffect(() => {
-    if (!sure) return
-    const t = setTimeout(() => setSure(false), 4000)
-    return () => clearTimeout(t)
-  }, [sure])
-  return (
-    <button className={`btn ${sure ? 'danger' : ''}`} onClick={() => (sure ? onDelete() : setSure(true))}>
-      {sure ? 'Really delete?' : 'Delete'}
-    </button>
-  )
+/** Another shape is another packaging, so what was open stays safe on the home screen. */
+async function switchShape(id: string) {
+  const { current, status } = useProjects.getState()
+  await startProject(id)
+  if (current && status !== 'new') useStore.getState().notify(`Started a new packaging. "${current.name}" is on the home screen.`, 'ok')
 }
 
 function ViewerOverlay({ foldable, hint, onSnapshot }: { foldable: boolean; hint: boolean; onSnapshot: () => void }) {

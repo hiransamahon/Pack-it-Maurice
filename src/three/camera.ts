@@ -44,6 +44,40 @@ export async function captureImage(scale = 2): Promise<Blob> {
   return blob
 }
 
+/** A small picture of the product from its best side, for the home screen. */
+export async function takePicture(width = 480, height = 360): Promise<Blob | null> {
+  const state = viewerApi.get?.()
+  const built = viewerApi.built
+  if (!state || !built) return null
+  const { gl, scene, camera, size } = state
+  const { fold, backdrop } = useStore.getState()
+  const cam = (camera as THREE.PerspectiveCamera).clone()
+  const out = document.createElement('canvas')
+  out.width = width
+  out.height = height
+  const ctx = out.getContext('2d')!
+  ctx.fillStyle = backdrop === 'transparent' ? '#ffffff' : backdrop
+  ctx.fillRect(0, 0, width, height)
+  ctx.imageSmoothingQuality = 'high'
+  const dpr = gl.getPixelRatio()
+  // Everything happens within one frame, so the camera is never seen to jump.
+  gl.setPixelRatio(Math.min(2, (height * 1.5) / Math.min(size.width, size.height)))
+  built.setFold(1)
+  if (placeCamera(cam, { az: useStore.getState().templateId === 'wrap-label' ? 0.12 : 0.574, polar: 1.27, zoom: 1, target: [0, 0, 0], fold: 1 })) {
+    gl.render(scene, cam)
+    // The product fills the middle of the view, whatever the view's shape.
+    const { width: w, height: h } = gl.domElement
+    const side = Math.min(w, h)
+    const wide = Math.min(w, (side * width) / height)
+    const drawn = (wide / side) * height
+    ctx.drawImage(gl.domElement, (w - wide) / 2, (h - side) / 2, wide, side, (width - drawn) / 2, 0, drawn, height)
+  }
+  gl.setPixelRatio(dpr)
+  built.setFold(fold)
+  gl.render(scene, camera)
+  return new Promise((ok) => out.toBlob(ok, 'image/jpeg', 0.85))
+}
+
 function parts() {
   const state = viewerApi.get?.()
   const built = viewerApi.built

@@ -14,6 +14,8 @@ export interface LoadedArtwork {
   canvas: HTMLCanvasElement
   /** Object URL of a PNG, for the 2D dieline overlay. */
   url: string
+  /** The file itself (or a PNG of it, if that is smaller), for saving with the packaging. */
+  source: Blob
   width: number
   height: number
 }
@@ -141,6 +143,8 @@ export async function loadArtwork(file: File): Promise<LoadedArtwork> {
     throw new Error(`${name} could not be read. If it is in Google Drive, WhatsApp or another app, download it to this device first, then choose the downloaded copy.`)
   }
 
+  // Kept for saving. Made now, because reading a PDF takes the bytes away.
+  const original = new Blob([bytes as BlobPart], { type: file.type })
   const kind = kindOf(bytes)
   if (kind === 'heic') throw new Error(`${name} is an iPhone-style photo (HEIC), which the app can't open. Save it as JPG or PNG first.`)
   if (kind === 'photoshop' || kind === 'tiff') throw new Error(`${name} is a ${kind === 'tiff' ? 'TIFF' : 'Photoshop'} file. Export it as PNG or PDF first.`)
@@ -158,5 +162,6 @@ export async function loadArtwork(file: File): Promise<LoadedArtwork> {
   }
   const blob = await toPng(canvas)
   if (!blob) throw new Error(`This device ran out of memory opening ${name}. Close other tabs, or export it smaller.`)
-  return { name: file.name, canvas, url: URL.createObjectURL(blob), width: canvas.width, height: canvas.height }
+  const source = original.size <= blob.size ? original : blob
+  return { name: file.name, canvas, url: URL.createObjectURL(blob), source, width: canvas.width, height: canvas.height }
 }

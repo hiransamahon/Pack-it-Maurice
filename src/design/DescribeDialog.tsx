@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../store'
+import { startDesign, useProjects } from '../projects/store'
 import { ShapeIcon } from '../ui/icons'
 import { buildDesign } from './build'
 import { EXAMPLES } from './examples'
@@ -50,9 +51,9 @@ async function copy(text: string): Promise<boolean> {
 export function DescribeDialog() {
   const idea = useStore((s) => s.idea)
   const setIdea = useStore((s) => s.setIdea)
-  const addDesign = useStore((s) => s.addDesign)
   const notify = useStore((s) => s.notify)
-  const design = useStore((s) => s.designs.find((d) => d.id === s.templateId))
+  const inEditor = useProjects((s) => s.screen === 'editor')
+  const design = useStore((s) => (inEditor ? s.designs.find((d) => d.id === s.templateId) : undefined))
   const sizes = useStore((s) => s.params[s.templateId])
   const [reply, setReply] = useState('')
   const [copied, setCopied] = useState(false)
@@ -73,7 +74,7 @@ export function DescribeDialog() {
   }) // re-bound each time so it always closes the current dialog
 
   const add = (source: string, name: string) => {
-    addDesign(source)
+    void startDesign(source)
     close()
     setIdea({ wish: '', sketch: false })
     notify(`${name} is ready`, 'ok')
@@ -213,15 +214,4 @@ export function DescribeDialog() {
       </div>
     </div>
   )
-}
-
-/** Picks the drawing that suits one of her designs. */
-export function iconFor(spec: DesignSpec): string {
-  const { shape } = spec
-  if (shape.type === 'folded') {
-    if (shape.pieces.some((p) => p.face === 'down' || p.face === 'up')) return 'tray'
-    return /bag/i.test(spec.name) ? 'bag' : 'box'
-  }
-  if (shape.type === 'round') return shape.parts.some((p) => p.open) ? 'cup' : 'bottle'
-  return shape.type
 }
