@@ -1,0 +1,227 @@
+/** Ready-made designs in the same form Claude replies in. They show what is possible, and two of them teach Claude the format. */
+export interface Example {
+  icon: 'box' | 'bag' | 'tray' | 'bottle' | 'cup' | 'pouch' | 'pillow'
+  design: Record<string, unknown> & { name: string }
+}
+
+const s = (key: string, label: string, value: number) => ({ key, label, value })
+
+export const WINDOW_BOX: Example = {
+  icon: 'box',
+  design: {
+    name: 'Hanging window box',
+    about: 'A tall, slim box with an arched window and a tab for hanging in shops.',
+    type: 'folded',
+    thickness: 0.4,
+    sizes: [s('width', 'Width', 70), s('depth', 'Depth', 35), s('height', 'Height', 150), s('tab', 'Hanging tab', 32), s('tuck', 'Tuck flap', 14)],
+    panels: [
+      { id: 'front', name: 'Front', w: 'width', h: 'height', cutouts: [{ shape: 'arch', w: 'width * 0.6', h: 'height * 0.45', y: 'height * 0.4', radius: 4 }] },
+      { id: 'right', name: 'Right side', on: 'front.right', w: 'depth' },
+      { id: 'back', name: 'Back', on: 'right.right', w: 'width' },
+      { id: 'left', name: 'Left side', on: 'back.right', w: 'depth' },
+      { id: 'glue', name: 'Glue', role: 'glue', on: 'left.right', w: 13 },
+      { id: 'tab', name: 'Hanging tab', on: 'back.top', h: 'tab', fold: 0, radius: 10, cutouts: [{ shape: 'euro', w: 32, h: 10 }] },
+      { id: 'lid', name: 'Top lid', role: 'lid', on: 'front.top', h: 'depth' },
+      { id: 'lidTuck', name: 'Tuck', role: 'tuck', on: 'lid.top', h: 'tuck' },
+      { id: 'base', name: 'Bottom lid', role: 'lid', on: 'front.bottom', h: 'depth' },
+      { id: 'baseTuck', name: 'Tuck', role: 'tuck', on: 'base.bottom', h: 'tuck' },
+      { id: 'dustRT', name: 'Dust flap', role: 'dust', on: 'right.top', h: 'depth * 0.8' },
+      { id: 'dustLT', name: 'Dust flap', role: 'dust', on: 'left.top', h: 'depth * 0.8' },
+      { id: 'dustRB', name: 'Dust flap', role: 'dust', on: 'right.bottom', h: 'depth * 0.8' },
+      { id: 'dustLB', name: 'Dust flap', role: 'dust', on: 'left.bottom', h: 'depth * 0.8' },
+    ],
+    joins: [['left.right', 'front.left'], ['lid.top', 'back.top'], ['base.bottom', 'back.bottom']],
+    tips: ['Use clear film behind the window to keep dust out.'],
+  },
+}
+
+export const GIFT_BOX: Example = {
+  icon: 'tray',
+  design: {
+    name: 'Two-piece gift box',
+    about: 'A square gift box with a separate lift-off lid.',
+    type: 'folded',
+    thickness: 0.6,
+    sizes: [s('width', 'Width', 120), s('depth', 'Depth', 120), s('height', 'Height', 60), s('lidHeight', 'Lid height', 28)],
+    panels: [
+      { id: 'bottom', name: 'Bottom', w: 'width', h: 'depth' },
+      { id: 'front', name: 'Front', on: 'bottom.top', h: 'height' },
+      { id: 'back', name: 'Back', on: 'bottom.bottom', h: 'height' },
+      { id: 'left', name: 'Left side', on: 'bottom.left', w: 'height' },
+      { id: 'right', name: 'Right side', on: 'bottom.right', w: 'height' },
+      { id: 'g1', name: 'Glue', role: 'glue', on: 'front.left', w: 14 },
+      { id: 'g2', name: 'Glue', role: 'glue', on: 'front.right', w: 14 },
+      { id: 'g3', name: 'Glue', role: 'glue', on: 'back.left', w: 14 },
+      { id: 'g4', name: 'Glue', role: 'glue', on: 'back.right', w: 14 },
+      { id: 'top', name: 'Lid top', w: 'width + 3', h: 'depth + 3' },
+      { id: 'lidFront', name: 'Lid front', on: 'top.bottom', h: 'lidHeight' },
+      { id: 'lidBack', name: 'Lid back', on: 'top.top', h: 'lidHeight' },
+      { id: 'lidLeft', name: 'Lid left', on: 'top.left', w: 'lidHeight' },
+      { id: 'lidRight', name: 'Lid right', on: 'top.right', w: 'lidHeight' },
+      { id: 'g5', name: 'Glue', role: 'glue', on: 'lidFront.left', w: 12 },
+      { id: 'g6', name: 'Glue', role: 'glue', on: 'lidFront.right', w: 12 },
+      { id: 'g7', name: 'Glue', role: 'glue', on: 'lidBack.left', w: 12 },
+      { id: 'g8', name: 'Glue', role: 'glue', on: 'lidBack.right', w: 12 },
+    ],
+    pieces: [
+      { root: 'bottom', face: 'down' },
+      { root: 'top', face: 'up', lift: 'height - lidHeight + 1', enters: 'above' },
+    ],
+    joins: [
+      ['front.left', 'left.top'], ['front.right', 'right.top'], ['back.left', 'left.bottom'], ['back.right', 'right.bottom'],
+      ['lidFront.left', 'lidLeft.bottom'], ['lidFront.right', 'lidRight.bottom'], ['lidBack.left', 'lidLeft.top'], ['lidBack.right', 'lidRight.top'],
+    ],
+    tips: ['Thicker board (0.6 mm or more) makes the lid feel more solid.'],
+  },
+}
+
+export const JUICE_BOTTLE: Example = {
+  icon: 'bottle',
+  design: {
+    name: 'Juice bottle',
+    about: 'A clear bottle with a wrap-around label and a small neck label.',
+    type: 'round',
+    sizes: [s('diameter', 'Diameter', 62), s('height', 'Bottle height', 170), s('label', 'Label height', 65)],
+    parts: [
+      {
+        name: 'Bottle',
+        material: 'glass',
+        color: '#ffffff',
+        profile: [['diameter / 2', 0, 5], ['diameter / 2', 'height * 0.62', 18], [15, 'height * 0.82', 14], [15, 'height * 0.95', 1]],
+      },
+      { name: 'Cap', material: 'matte', color: '#1f5f3a', profile: [[17, 'height * 0.9', 1], [17, 'height', 2]] },
+    ],
+    fill: { color: '#f5a623', level: 'height * 0.74' },
+    labels: [{ name: 'Main label', part: 'Bottle', bottom: 14, height: 'label', width: 'wrap', overlap: 8 }],
+    tips: ['Order the label on waterproof stock, because chilled bottles sweat.'],
+  },
+}
+
+export const EXAMPLES: Example[] = [
+  WINDOW_BOX,
+  GIFT_BOX,
+  {
+    icon: 'tray',
+    design: {
+      name: 'Mailer box',
+      about: 'A flat postal box whose lid is part of the same sheet.',
+      type: 'folded',
+      thickness: 1.5,
+      sizes: [s('width', 'Width', 200), s('depth', 'Depth', 140), s('height', 'Height', 50)],
+      panels: [
+        { id: 'bottom', name: 'Bottom', w: 'width', h: 'depth' },
+        { id: 'front', name: 'Front', on: 'bottom.top', h: 'height', step: 1 },
+        { id: 'left', name: 'Left side', on: 'bottom.left', w: 'height', step: 1 },
+        { id: 'right', name: 'Right side', on: 'bottom.right', w: 'height', step: 1 },
+        { id: 'back', name: 'Back', on: 'bottom.bottom', h: 'height', step: 1 },
+        { id: 'g1', name: 'Glue', role: 'glue', on: 'front.left', w: 'height * 0.6' },
+        { id: 'g2', name: 'Glue', role: 'glue', on: 'front.right', w: 'height * 0.6' },
+        { id: 'g3', name: 'Glue', role: 'glue', on: 'back.left', w: 'height * 0.6' },
+        { id: 'g4', name: 'Glue', role: 'glue', on: 'back.right', w: 'height * 0.6' },
+        { id: 'lid', name: 'Lid', role: 'lid', on: 'back.bottom', h: 'depth', step: 3 },
+        { id: 'lidTuck', name: 'Tuck', role: 'tuck', on: 'lid.bottom', h: 'height * 0.7' },
+        { id: 'earL', name: 'Side flap', role: 'dust', shape: 'arch', on: 'lid.left', w: 'height * 0.7', h: 'depth * 0.8', step: 2 },
+        { id: 'earR', name: 'Side flap', role: 'dust', shape: 'arch', on: 'lid.right', w: 'height * 0.7', h: 'depth * 0.8', step: 2 },
+      ],
+      pieces: [{ root: 'bottom', face: 'down' }],
+      joins: [['front.left', 'left.top'], ['front.right', 'right.top'], ['back.left', 'left.bottom'], ['back.right', 'right.bottom'], ['lid.bottom', 'front.top']],
+      tips: ['Corrugated E-flute (about 1.5 mm) survives the post best.'],
+    },
+  },
+  {
+    icon: 'bag',
+    design: {
+      name: 'Gift bag',
+      about: 'A paper bag with cut-out handles.',
+      type: 'folded',
+      thickness: 0.3,
+      sizes: [s('width', 'Width', 180), s('depth', 'Depth', 80), s('height', 'Height', 230)],
+      panels: [
+        { id: 'front', name: 'Front', w: 'width', h: 'height', cutouts: [{ shape: 'rect', w: 80, h: 22, y: 34, radius: 11, open: true }] },
+        { id: 'right', name: 'Right side', on: 'front.right', w: 'depth' },
+        { id: 'back', name: 'Back', on: 'right.right', w: 'width', cutouts: [{ shape: 'rect', w: 80, h: 22, y: 34, radius: 11, open: true }] },
+        { id: 'left', name: 'Left side', on: 'back.right', w: 'depth' },
+        { id: 'glue', name: 'Glue', role: 'glue', on: 'left.right', w: 18 },
+        { id: 'b1', name: 'Bottom flap', role: 'dust', shape: 'rect', on: 'right.bottom', h: 'depth * 0.45', layer: 2 },
+        { id: 'b2', name: 'Bottom flap', role: 'dust', shape: 'rect', on: 'left.bottom', h: 'depth * 0.45', layer: 2 },
+        { id: 'b3', name: 'Bottom flap', role: 'flap', on: 'back.bottom', h: 'depth * 0.6', step: 3 },
+        { id: 'b4', name: 'Bottom', role: 'lid', on: 'front.bottom', h: 'depth', step: 4 },
+      ],
+      joins: [['left.right', 'front.left'], ['b4.bottom', 'back.bottom']],
+      tips: ['Use 170 gsm paper or heavier so the handles don\'t tear.'],
+    },
+  },
+  {
+    icon: 'box',
+    design: {
+      name: 'Popcorn box',
+      about: 'An open snack box that is wider at the top, with a scalloped front.',
+      type: 'folded',
+      thickness: 0.4,
+      sizes: [s('top', 'Width at top', 110), s('bottom', 'Width at bottom', 80), s('depthTop', 'Depth at top', 75), s('depthBottom', 'Depth at bottom', 55), s('height', 'Height', 160)],
+      panels: [
+        { id: 'front', name: 'Front', wTop: 'top', wBottom: 'bottom', h: 'height' },
+        { id: 'right', name: 'Right side', on: 'front.right', wTop: 'depthTop', wBottom: 'depthBottom' },
+        { id: 'back', name: 'Back', on: 'right.right', wTop: 'top', wBottom: 'bottom' },
+        { id: 'left', name: 'Left side', on: 'back.right', wTop: 'depthTop', wBottom: 'depthBottom' },
+        { id: 'glue', name: 'Glue', role: 'glue', on: 'left.right', w: 13 },
+        { id: 'edgeF', name: 'Scalloped edge', role: 'flap', shape: 'scallop', on: 'front.top', h: 14, fold: 0 },
+        { id: 'edgeB', name: 'Scalloped edge', role: 'flap', shape: 'scallop', on: 'back.top', h: 14, fold: 0 },
+        { id: 'base', name: 'Bottom', role: 'lid', on: 'front.bottom', h: 'depthBottom' },
+        { id: 'baseTuck', name: 'Tuck', role: 'tuck', on: 'base.bottom', h: 16 },
+        { id: 'd1', name: 'Dust flap', role: 'dust', on: 'right.bottom', h: 'depthBottom * 0.6' },
+        { id: 'd2', name: 'Dust flap', role: 'dust', on: 'left.bottom', h: 'depthBottom * 0.6' },
+      ],
+      joins: [['left.right', 'front.left'], ['base.bottom', 'back.bottom'], ['base.left', 'left.bottom'], ['base.right', 'right.bottom']],
+      tips: ['Use food-safe board with a greaseproof inside.'],
+    },
+  },
+  JUICE_BOTTLE,
+  {
+    icon: 'cup',
+    design: {
+      name: 'Ice cream tub',
+      about: 'A tapered paper tub with a flat lid. The label is cut on a curve so it wraps neatly.',
+      type: 'round',
+      sizes: [s('top', 'Top diameter', 95), s('bottom', 'Bottom diameter', 74), s('height', 'Height', 85)],
+      parts: [
+        { name: 'Tub', material: 'paper', color: '#f7f3ea', open: true, profile: [['bottom / 2', 0, 1], ['top / 2', 'height', 1]] },
+        { name: 'Lid', material: 'plastic', color: '#ffffff', profile: [['top / 2 + 2', 'height - 7', 1], ['top / 2 + 2', 'height + 3', 2]] },
+      ],
+      labels: [{ name: 'Wrap', part: 'Tub', bottom: 2, height: 'height - 12', width: 'wrap', overlap: 8 }],
+      tips: [],
+    },
+  },
+  {
+    icon: 'pouch',
+    design: {
+      name: 'Coffee pouch',
+      about: 'A stand-up pouch with a zip and a hanging hole.',
+      type: 'pouch',
+      sizes: [s('width', 'Width', 130), s('height', 'Height', 210), s('gusset', 'Bottom gusset', 80)],
+      width: 'width',
+      height: 'height',
+      gusset: 'gusset',
+      seal: 8,
+      topSeal: 22,
+      zip: 38,
+      hole: 'round',
+      radius: 6,
+      tips: ['Fresh coffee needs a pouch with a one-way valve. Ask the supplier where it sits before placing artwork.'],
+    },
+  },
+  {
+    icon: 'pillow',
+    design: {
+      name: 'Pillow box',
+      about: 'A small curved gift box for jewellery, soap or gift cards.',
+      type: 'pillow',
+      sizes: [s('width', 'Width', 130), s('height', 'Height', 85), s('depth', 'Depth', 32)],
+      width: 'width',
+      height: 'height',
+      depth: 'depth',
+      ends: 'sides',
+      tips: [],
+    },
+  },
+]

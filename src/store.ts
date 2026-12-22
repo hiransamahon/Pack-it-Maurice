@@ -3,6 +3,8 @@ import { persist } from 'zustand/middleware'
 import { TEMPLATES, defaultParams } from './dieline/templates'
 import type { Params } from './dieline/types'
 import type { LoadedArtwork } from './artwork/load'
+import { designTemplate, type SavedDesign } from './design/build'
+import type { Template } from './dieline/types'
 
 export type Units = 'mm' | 'in'
 export type Look = 'names' | 'white' | 'kraft'
@@ -16,6 +18,20 @@ export type FoilStyle = 'gold' | 'silver' | 'rose' | 'copper' | 'holo' | 'spot' 
 export type Relief = 'flat' | 'raised' | 'pressed'
 
 export const DEFAULT_BACKDROP = '#eef5fc'
+
+/** What she is asking Claude for. Kept between visits, because she leaves the app to talk to Claude. */
+export interface Idea {
+  mode: 'new' | 'change' | null
+  wish: string
+  sketch: boolean
+}
+const NO_IDEA: Idea = { mode: null, wish: '', sketch: false }
+
+/** A built-in shape or one of her own designs. */
+export function findTemplate(id: string, designs: SavedDesign[]): Template | null {
+  const own = designs.find((d) => d.id === id)
+  return own ? designTemplate(own) : (TEMPLATES.find((t) => t.id === id) ?? null)
+}
 
 interface State {
   templateId: string
@@ -37,6 +53,8 @@ interface State {
   foilMask: LoadedArtwork | null
   foilStyle: FoilStyle
   relief: Relief
+  designs: SavedDesign[]
+  idea: Idea
   toast: { text: string; tone: 'ok' | 'warn' | 'error'; path?: string } | null
 
   setTemplate: (id: string) => void
@@ -44,6 +62,10 @@ interface State {
   resetParams: () => void
   set: (patch: Partial<State>) => void
   toggleLayer: (k: LayerKey) => void
+  /** Saves a design and opens it. */
+  addDesign: (source: string) => void
+  removeDesign: (id: string) => void
+  setIdea: (patch: Partial<Idea>) => void
   setArtwork: (a: LoadedArtwork | null) => void
   setFoilMask: (a: LoadedArtwork | null) => void
   notify: (text: string, tone?: 'ok' | 'warn' | 'error', path?: string) => void
@@ -74,6 +96,8 @@ export const useStore = create<State>()(
       foilMask: null,
       foilStyle: 'gold',
       relief: 'flat',
+      designs: [],
+      idea: NO_IDEA,
       toast: null,
 
       setTemplate: (id) => {
@@ -86,10 +110,26 @@ export const useStore = create<State>()(
         set((s) => ({ params: { ...s.params, [s.templateId]: { ...s.params[s.templateId], [key]: value } } })),
       resetParams: () =>
         set((s) => {
-          const t = TEMPLATES.find((x) => x.id === s.templateId)!
+          const t = findTemplate(s.templateId, s.designs) ?? TEMPLATES[0]
           return { params: { ...s.params, [s.templateId]: defaultParams(t) } }
         }),
       set: (patch) => set(patch),
+      addDesign: (source) => {
+        const design: SavedDesign = { id: `design-${Date.now().toString(36)}`, source }
+        const t = designTemplate(design)
+        if (!t) return
+        set((s) => ({ designs: [...s.designs, design], params: { ...s.params, [design.id]: defaultParams(t) } }))
+        get().setTemplate(design.id)
+      },
+      removeDesign: (id) => {
+        if (get().templateId === id) get().setTemplate(TEMPLATES[0].id)
+        set((s) => {
+          const params = { ...s.params }
+          delete params[id]
+          return { designs: s.designs.filter((d) => d.id !== id), params }
+        })
+      },
+      setIdea: (patch) => set((s) => ({ idea: { ...s.idea, ...patch } })),
       toggleLayer: (k) => set((s) => ({ hiddenLayers: { ...s.hiddenLayers, [k]: !s.hiddenLayers[k] } })),
       setArtwork: (a) => {
         release(get().artwork, a)
@@ -129,14 +169,19 @@ export const useStore = create<State>()(
           hiddenLayers: s.hiddenLayers,
           foilStyle: s.foilStyle,
           relief: s.relief,
+          designs: s.designs,
+          idea: s.idea,
         }) as State,
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<State>
         // Make sure templates added in newer versions still get their default sizes.
         const params = { ...current.params }
         for (const t of TEMPLATES) params[t.id] = { ...defaultParams(t), ...(p.params?.[t.id] ?? {}) }
-        const templateId = TEMPLATES.some((t) => t.id === p.templateId) ? p.templateId! : current.templateId
-        return { ...current, ...p, params, templateId }
+        // Designs that can no longer be read are left out rather than breaking the app.
+        const designs = (p.designs ?? []).filter((d) => d?.id && typeof d.source === 'string' && designTemplate(d))
+        for (const d of designs) params[d.id] = { ...defaultParams(designTemplate(d)!), ...(p.params?.[d.id] ?? {}) }
+        const templateId = findTemplate(p.templateId ?? '', designs) ? p.templateId! : current.templateId
+        return { ...current, ...p, designs, idea: { ...NO_IDEA, ...p.idea }, params, templateId }
       },
     },
   ),

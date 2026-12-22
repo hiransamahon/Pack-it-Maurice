@@ -19,6 +19,23 @@ export function ShapeIcon({ id }: { id: string }) {
         <path {...common} d="M10 22 L30 17 L38 19" strokeDasharray="2 2" opacity="0.6" />
       </svg>
     )
+  const own: Record<string, string[]> = {
+    box: ['M14 14 L28 10 L38 14 L24 18 Z', 'M14 14 V40 L24 44 V18', 'M24 44 L38 40 V14'],
+    bag: ['M10 16 H34 V44 H10 Z', 'M34 16 L40 12 V40 L34 44', 'M10 16 L16 12 H40', 'M17 21 V12 C17 5 27 5 27 12 V21'],
+    tray: ['M5 26 L27 20 L43 26 L21 33 Z', 'M5 26 V36 L21 43 V33', 'M21 43 L43 36 V26', 'M5 15 L27 9 L43 15 L21 22 Z', 'M5 15 V19 M43 15 V19 M21 22 V26'],
+    bottle: ['M20 4 H28 V10 C28 14 34 16 34 22 V42 C34 44 32 45 30 45 H18 C16 45 14 44 14 42 V22 C14 16 20 14 20 10 Z', 'M14 26 H34 V37 H14 Z'],
+    cup: ['M10 13 H38 L34 44 H14 Z', 'M8 8 H40 V13 H8 Z', 'M11.5 22 H36.5 M13.5 36 H34.5'],
+    pouch: ['M12 5 H36 L34 40 C34 44 14 44 14 40 Z', 'M12.4 12 H35.6', 'M14 40 C18 35 30 35 34 40'],
+    pillow: ['M6 14 C18 9 30 9 42 14 C38 20 38 28 42 34 C30 39 18 39 6 34 C10 28 10 20 6 14 Z', 'M6 14 C12 20 12 28 6 34 M42 14 C36 20 36 28 42 34'],
+  }
+  if (own[id])
+    return (
+      <svg viewBox="0 0 48 48" width="40" height="40">
+        {own[id].map((d) => (
+          <path key={d} {...common} strokeLinecap="round" d={d} />
+        ))}
+      </svg>
+    )
   return (
     <svg viewBox="0 0 48 48" width="40" height="40">
       <path {...common} d="M20 4 H28 V10 C28 14 34 16 34 22 V42 C34 44 32 45 30 45 H18 C16 45 14 44 14 42 V22 C14 16 20 14 20 10 Z" />

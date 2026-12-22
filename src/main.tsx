@@ -5,7 +5,7 @@ import './styles.css'
 
 if (import.meta.env.DEV) {
   // Testing hooks, only in development builds.
-  Promise.all([import('./store'), import('./artwork/load'), import('./export/pdf'), import('./dieline/geometry'), import('./dieline/templates'), import('./export/illustrator'), import('./export/svg'), import('./video/store'), import('./video/render'), import('./video/timeline'), import('./video/presets'), import('./three/camera'), import('./video/music')]).then(
+  Promise.all([import('./store'), import('./artwork/load'), import('./export/pdf'), import('./dieline/geometry'), import('./dieline/templates'), import('./export/illustrator'), import('./export/svg'), import('./video/store'), import('./video/render'), import('./video/timeline'), import('./video/presets'), import('./three/camera'), import('./video/music'), import('./artwork/png'), import('./design/spec'), import('./design/build'), import('./design/examples'), import('./design/prompt')]).then(
     ([store, load, pdf, geometry, templates, ai, svg, ...studio]) => {
       ;(window as unknown as Record<string, unknown>).__packit = { ...store, ...load, ...pdf, ...geometry, ...templates, ...ai, ...svg, ...Object.assign({}, ...studio) }
     },

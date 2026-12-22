@@ -1,12 +1,14 @@
 import { Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { computeGeometry } from './dieline/geometry'
-import { TEMPLATES } from './dieline/templates'
+import { computeGeometry, type DielineGeometry } from './dieline/geometry'
+import { TEMPLATES, defaultParams } from './dieline/templates'
+import { specOf } from './design/build'
+import { DescribeDialog, iconFor } from './design/DescribeDialog'
 import { ACCEPTED, loadArtwork } from './artwork/load'
 import { buildSvg } from './export/svg'
 import { buildIllustratorScript } from './export/illustrator'
 import { buildPdf } from './export/pdf'
 import { safeName, saveFile, showInFolder } from './export/save'
-import { isDark, useStore, type Finish, type Lighting, type Look, type Relief, type Units, type ViewMode } from './store'
+import { findTemplate, isDark, useStore, type Finish, type Lighting, type Look, type Relief, type Units, type ViewMode } from './store'
 import type { LoadedArtwork } from './artwork/load'
 import { captureImage, viewerApi } from './three/camera'
 import { FOILS } from './three/finish'
@@ -34,31 +36,44 @@ const fmt = (n: number) => String(Math.round(n * 10) / 10)
 
 export default function App() {
   const s = useStore()
-  const template = TEMPLATES.find((t) => t.id === s.templateId) ?? TEMPLATES[0]
-  const params = s.params[template.id]
+  const template = findTemplate(s.templateId, s.designs) ?? TEMPLATES[0]
+  const params = s.params[template.id] ?? defaultParams(template)
+  const design = s.designs.find((d) => d.id === template.id)
+  const spec = design ? specOf(design) : null
 
-  const geom = useMemo(() => {
-    const d = template.build(params)
-    return computeGeometry(d, s.bleed, s.safe)
+  // While she types a size that can't work, keep showing the last version that did.
+  const last = useRef<{ id: string; geom: DielineGeometry } | null>(null)
+  const { geom, broken } = useMemo(() => {
+    try {
+      const made = computeGeometry(template.build(params), s.bleed, s.safe)
+      last.current = { id: template.id, geom: made }
+      return { geom: made, broken: null }
+    } catch (err) {
+      const fallback = last.current?.id === template.id ? last.current.geom : computeGeometry(TEMPLATES[0].build(defaultParams(TEMPLATES[0])), s.bleed, s.safe)
+      return { geom: fallback, broken: (err as Error).message }
+    }
   }, [template, params, s.bleed, s.safe])
+  const problems = broken ? [broken] : (geom.dieline.problems ?? [])
 
   const title = useMemo(() => {
     const p = params
-    const dims =
-      geom.dieline.mode === 'wrap'
-        ? `label ${fmt(geom.flat.width)} × ${fmt(geom.flat.height)} mm for Ø${fmt(Number(p.diameter))} mm ${p.container}`
+    const flat = `${fmt(geom.flat.width)} × ${fmt(geom.flat.height)} mm`
+    const dims = design
+      ? `flat size ${flat}`
+      : geom.dieline.mode === 'wrap'
+        ? `label ${flat} for Ø${fmt(Number(p.diameter))} mm ${p.container}`
         : `${fmt(Number(p.length))} × ${fmt(Number(p.width))} × ${fmt(Number(p.height))} mm`
     return `${template.name} · ${dims} · bleed ${s.bleed} mm`
-  }, [template, params, geom, s.bleed])
+  }, [template, params, design, geom, s.bleed])
 
   const fileBase = useMemo(() => {
     const p = params
     const dims =
-      geom.dieline.mode === 'wrap'
+      design || geom.dieline.mode === 'wrap'
         ? `${Math.round(geom.flat.width)}x${Math.round(geom.flat.height)}`
         : `${Math.round(Number(p.length))}x${Math.round(Number(p.width))}x${Math.round(Number(p.height))}`
-    return `${safeName(template.name)}_${dims}`
-  }, [template, params, geom])
+    return `${safeName(template.name) || 'design'}_${dims}`
+  }, [template, params, design, geom])
 
   const docW = geom.doc.maxX - geom.doc.minX
   const docH = geom.doc.maxY - geom.doc.minY
@@ -145,9 +160,49 @@ export default function App() {
                   <span>{t.name}</span>
                 </button>
               ))}
+              {s.designs.map((d) => {
+                const own = specOf(d)!
+                return (
+                  <button key={d.id} className={`shape ${d.id === template.id ? 'active' : ''}`} onClick={() => s.setTemplate(d.id)} title={own.about}>
+                    <ShapeIcon id={iconFor(own)} />
+                    <span>{own.name}</span>
+                  </button>
+                )
+              })}
             </div>
             <p className="muted small">{template.description}</p>
+            <button className="btn wide idea" onClick={() => s.setIdea({ mode: 'new' })}>
+              Describe or sketch your own
+            </button>
           </Section>
+
+          {spec && (
+            <Section title="Your design">
+              {problems.length > 0 && (
+                <div className="reading warn">
+                  <b>Check this before printing</b>
+                  <ul>
+                    {problems.map((p) => (
+                      <li key={p}>{p}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {spec.tips.length > 0 && (
+                <ul className="tips">
+                  {spec.tips.map((t) => (
+                    <li key={t}>{t}</li>
+                  ))}
+                </ul>
+              )}
+              <div className="row">
+                <button className="btn wide" onClick={() => s.setIdea({ mode: 'change' })}>
+                  Change with Claude
+                </button>
+                <DeleteDesign key={template.id} onDelete={() => s.removeDesign(template.id)} />
+              </div>
+            </Section>
+          )}
 
           <Section
             title="Size"
@@ -365,8 +420,24 @@ export default function App() {
       )}
 
       <ExportDialog />
+      <DescribeDialog />
       <Toast />
     </div>
+  )
+}
+
+/** Asks once more before a design is gone for good. */
+function DeleteDesign({ onDelete }: { onDelete: () => void }) {
+  const [sure, setSure] = useState(false)
+  useEffect(() => {
+    if (!sure) return
+    const t = setTimeout(() => setSure(false), 4000)
+    return () => clearTimeout(t)
+  }, [sure])
+  return (
+    <button className={`btn ${sure ? 'danger' : ''}`} onClick={() => (sure ? onDelete() : setSure(true))}>
+      {sure ? 'Really delete?' : 'Delete'}
+    </button>
   )
 }
 
