@@ -1,0 +1,227 @@
+import ClipperLib from 'clipper-lib'
+import type { Dieline, Guide, Pt, Seg } from './types'
+
+const EPS = 1e-6
+const SCALE = 1000 // Clipper works in integers: 1 unit = 1 micron
+
+export interface Bounds {
+  minX: number
+  minY: number
+  maxX: number
+  maxY: number
+}
+
+/** Everything needed to draw or export a dieline. All values in mm. */
+export interface DielineGeometry {
+  dieline: Dieline
+  /** Cut lines joined into polylines. */
+  cuts: Pt[][]
+  /** Fold / crease lines. */
+  folds: Pt[][]
+  bleed: Pt[][]
+  safe: Pt[][]
+  glue: Pt[][]
+  guides: Guide[]
+  labels: { text: string; sub: string; at: Pt; size: number; rotate: number }[]
+  /** Full artboard: dieline + bleed + margin. Artwork must use exactly this artboard. */
+  doc: Bounds
+  /** Overall size of the flat cut shape. */
+  flat: { width: number; height: number }
+}
+
+export const DOC_MARGIN = 10
+
+const sub = (a: Pt, b: Pt): Pt => [a[0] - b[0], a[1] - b[1]]
+const cross = (a: Pt, b: Pt) => a[0] * b[1] - a[1] * b[0]
+const dot = (a: Pt, b: Pt) => a[0] * b[0] + a[1] * b[1]
+const lerp = (a: Pt, b: Pt, t: number): Pt => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+
+/** Parts of segment `e` that are not covered by any of `covers` (collinear overlaps only). */
+function subtractCovered(e: Seg, covers: Seg[]): Seg[] {
+  const d = sub(e[1], e[0])
+  const L2 = dot(d, d)
+  if (L2 < EPS) return []
+  const L = Math.sqrt(L2)
+  const intervals: [number, number][] = []
+  for (const c of covers) {
+    // Both cover endpoints must lie on the line through e.
+    if (Math.abs(cross(d, sub(c[0], e[0]))) / L > 1e-3) continue
+    if (Math.abs(cross(d, sub(c[1], e[0]))) / L > 1e-3) continue
+    let t0 = dot(sub(c[0], e[0]), d) / L2
+    let t1 = dot(sub(c[1], e[0]), d) / L2
+    if (t0 > t1) [t0, t1] = [t1, t0]
+    t0 = Math.max(0, t0)
+    t1 = Math.min(1, t1)
+    if (t1 - t0 > EPS) intervals.push([t0, t1])
+  }
+  intervals.sort((a, b) => a[0] - b[0])
+  const out: Seg[] = []
+  let t = 0
+  for (const [a, b] of intervals) {
+    if (a > t && (a - t) * L > 0.01) out.push([lerp(e[0], e[1], t), lerp(e[0], e[1], a)])
+    t = Math.max(t, b)
+  }
+  if ((1 - t) * L > 0.01) out.push([lerp(e[0], e[1], t), e[1]])
+  return out
+}
+
+const key = (p: Pt) => `${Math.round(p[0] * 100)},${Math.round(p[1] * 100)}`
+
+function dedupe(segs: Seg[]): Seg[] {
+  const seen = new Set<string>()
+  const out: Seg[] = []
+  for (const s of segs) {
+    const a = key(s[0])
+    const b = key(s[1])
+    const k = a < b ? `${a}|${b}` : `${b}|${a}`
+    if (seen.has(k)) continue
+    seen.add(k)
+    out.push(s)
+  }
+  return out
+}
+
+/** Joins loose segments into as few polylines as possible. */
+export function chain(segs: Seg[]): Pt[][] {
+  const remaining = segs.slice()
+  const out: Pt[][] = []
+  while (remaining.length) {
+    const first = remaining.pop()!
+    const line: Pt[] = [first[0], first[1]]
+    let grew = true
+    while (grew) {
+      grew = false
+      for (let i = 0; i < remaining.length; i++) {
+        const [a, b] = remaining[i]
+        const head = key(line[0])
+        const tail = key(line[line.length - 1])
+        if (key(a) === tail) line.push(b)
+        else if (key(b) === tail) line.push(a)
+        else if (key(b) === head) line.unshift(a)
+        else if (key(a) === head) line.unshift(b)
+        else continue
+        remaining.splice(i, 1)
+        grew = true
+        break
+      }
+    }
+    out.push(line)
+  }
+  return out
+}
+
+const toClip = (poly: Pt[]) => poly.map(([x, y]) => ({ X: Math.round(x * SCALE), Y: Math.round(y * SCALE) }))
+const fromClip = (path: { X: number; Y: number }[]): Pt[] => path.map((p) => [p.X / SCALE, p.Y / SCALE])
+
+function union(polys: Pt[][]): Pt[][] {
+  const c = new ClipperLib.Clipper()
+  c.AddPaths(polys.map(toClip), ClipperLib.PolyType.ptSubject, true)
+  const solution = new ClipperLib.Paths()
+  c.Execute(ClipperLib.ClipType.ctUnion, solution, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero)
+  return solution.map(fromClip)
+}
+
+function offset(polys: Pt[][], delta: number): Pt[][] {
+  const co = new ClipperLib.ClipperOffset(2, 0.05 * SCALE)
+  co.AddPaths(polys.map(toClip), ClipperLib.JoinType.jtMiter, ClipperLib.EndType.etClosedPolygon)
+  const out = new ClipperLib.Paths()
+  co.Execute(out, delta * SCALE)
+  return out.map(fromClip)
+}
+
+export function polyCentroid(poly: Pt[]): Pt {
+  let a = 0
+  let cx = 0
+  let cy = 0
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i]
+    const q = poly[(i + 1) % poly.length]
+    const f = p[0] * q[1] - q[0] * p[1]
+    a += f
+    cx += (p[0] + q[0]) * f
+    cy += (p[1] + q[1]) * f
+  }
+  if (Math.abs(a) < EPS) {
+    const n = poly.length
+    return [poly.reduce((s, p) => s + p[0], 0) / n, poly.reduce((s, p) => s + p[1], 0) / n]
+  }
+  return [cx / (3 * a), cy / (3 * a)]
+}
+
+export function boundsOf(polys: Pt[][]): Bounds {
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  for (const poly of polys)
+    for (const [x, y] of poly) {
+      minX = Math.min(minX, x)
+      minY = Math.min(minY, y)
+      maxX = Math.max(maxX, x)
+      maxY = Math.max(maxY, y)
+    }
+  return { minX, minY, maxX, maxY }
+}
+
+const fmt = (n: number) => (Math.round(n * 10) / 10).toString()
+
+export function computeGeometry(dieline: Dieline, bleed: number, safe: number): DielineGeometry {
+  const { panels } = dieline
+  const hinges: Seg[] = panels.filter((p) => p.hinge).map((p) => p.hinge!)
+
+  // Every panel edge that is not a hinge is a cut.
+  const cutSegs: Seg[] = []
+  for (const p of panels) {
+    const rings = [p.poly, ...(p.holes ?? [])]
+    for (const ring of rings)
+      for (let i = 0; i < ring.length; i++) {
+        const e: Seg = [ring[i], ring[(i + 1) % ring.length]]
+        cutSegs.push(...subtractCovered(e, hinges))
+      }
+  }
+
+  const outline = union(panels.map((p) => p.poly))
+  const bleedPolys = bleed > 0 ? offset(outline, bleed) : outline
+  const safePolys = panels
+    .filter((p) => p.printable ?? (p.kind === 'wall' || p.kind === 'lid'))
+    .flatMap((p) => offset([p.poly], -safe))
+
+  const glue = [...panels.filter((p) => p.kind === 'glue').map((p) => p.poly), ...(dieline.glueZones ?? [])]
+
+  const labels = panels.map((p) => {
+    const b = boundsOf([p.poly])
+    const w = b.maxX - b.minX
+    const h = b.maxY - b.minY
+    const small = Math.min(w, h)
+    const rotate = h > w * 1.8 && w < 25 ? -90 : 0
+    return {
+      text: p.name,
+      sub: `${fmt(w)} × ${fmt(h)}`,
+      at: polyCentroid(p.poly),
+      size: Math.max(2, Math.min(7, small * 0.16)),
+      rotate,
+    }
+  })
+
+  const cutBounds = boundsOf(outline)
+  const bb = boundsOf(bleedPolys)
+  const doc: Bounds = {
+    minX: bb.minX - DOC_MARGIN,
+    minY: bb.minY - DOC_MARGIN,
+    maxX: bb.maxX + DOC_MARGIN,
+    maxY: bb.maxY + DOC_MARGIN,
+  }
+
+  return {
+    dieline,
+    cuts: chain(dedupe(cutSegs)),
+    folds: chain(dedupe(hinges)),
+    bleed: bleedPolys,
+    safe: safePolys,
+    glue,
+    guides: dieline.guides ?? [],
+    labels,
+    doc,
+    flat: { width: cutBounds.maxX - cutBounds.minX, height: cutBounds.maxY - cutBounds.minY },
+  }
+}

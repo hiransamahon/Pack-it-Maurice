@@ -1,0 +1,202 @@
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { ContactShadows, OrbitControls } from '@react-three/drei'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import * as THREE from 'three'
+import type { DielineGeometry } from '../dieline/geometry'
+import { isDark, useStore } from '../store'
+import { usePlay } from '../video/store'
+import { VideoDriver } from '../video/VideoDriver'
+import { buildFoldModel, type BuiltModel } from './foldModel'
+import { buildWrapModel } from './wrapModel'
+import { fitDistance, moveControls, S, viewerApi, type Controls } from './camera'
+import { outsideMaterial } from './finish'
+import { Lights, LIGHTING } from './Lights'
+import { BOARD, placeholderCanvas } from './textures'
+
+function useMaterials(geom: DielineGeometry) {
+  const look = useStore((s) => s.look)
+  const finish = useStore((s) => s.finish)
+  const artwork = useStore((s) => s.artwork)
+  const foilMask = useStore((s) => s.foilMask)
+  const foil = useStore((s) => s.foilStyle)
+  const relief = useStore((s) => s.relief)
+  const gl = useThree((s) => s.gl)
+
+  const base = useMemo(() => artwork?.canvas ?? placeholderCanvas(geom, look), [artwork, geom, look])
+  const outside = useMemo(
+    () => outsideMaterial({ base, finish, mask: foilMask?.canvas ?? null, foil, relief, anisotropy: gl.capabilities.getMaxAnisotropy() }),
+    [base, finish, foilMask, foil, relief, gl],
+  )
+  const inside = useMemo(() => {
+    const board = look === 'kraft' ? BOARD.kraft : BOARD.white
+    return new THREE.MeshStandardMaterial({ color: board.inside, side: THREE.BackSide, roughness: 0.9 })
+  }, [look])
+
+  useEffect(() => () => outside.dispose(), [outside])
+  useEffect(() => () => inside.dispose(), [inside])
+  return { outside: outside.material, inside }
+}
+
+function Product({ geom, onSize }: { geom: DielineGeometry; onSize: (v: THREE.Vector3) => void }) {
+  const { outside, inside } = useMaterials(geom)
+  const fold = useStore((s) => s.fold)
+
+  const model: BuiltModel = useMemo(() => {
+    const d = geom.dieline
+    return d.mode === 'wrap' && d.wrap
+      ? buildWrapModel(d.wrap, geom.doc, outside, inside)
+      : buildFoldModel(d, geom.doc, outside, inside)
+  }, [geom, outside, inside])
+
+  useEffect(() => () => model.dispose(), [model])
+  useEffect(() => model.setFold(fold), [model, fold])
+  useEffect(() => {
+    viewerApi.built = model
+    onSize(model.size)
+  }, [model, onSize])
+
+  return <primitive object={model.object} scale={S} />
+}
+
+/** Three-quarter view for boxes; labels are viewed nearly head-on so the front reads. */
+const BOX_DIR = new THREE.Vector3(0.55, 0.32, 0.85).normalize()
+const LABEL_DIR = new THREE.Vector3(0.12, 0.2, 1).normalize()
+
+/** Where the camera should be to fit the model's current shape, looking from `dir`. */
+function framing(camera: THREE.PerspectiveCamera, dir: THREE.Vector3) {
+  const obj = viewerApi.built?.object
+  if (!obj) return null
+  const sphere = new THREE.Box3().setFromObject(obj, true).getBoundingSphere(new THREE.Sphere())
+  let dist = fitDistance(sphere.radius, camera.fov, camera.aspect)
+  if (useStore.getState().view !== 'video') {
+    // Sit a little higher and further back, clear of the fold slider at the bottom.
+    dist *= 1.12
+    sphere.center.y -= sphere.radius * 0.12
+  }
+  return { target: sphere.center, position: sphere.center.clone().addScaledVector(dir, dist) }
+}
+
+/** Frames the camera on the product when its shape changes, and follows it while it folds. */
+function CameraRig({ size, frontal }: { size: THREE.Vector3; frontal: boolean }) {
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
+  const controls = useThree((s) => s.controls) as unknown as Controls | null
+  const get = useThree((s) => s.get)
+  const canvasSize = useThree((s) => s.size)
+
+  const fitKey = `${Math.round(size.x)}|${Math.round(size.y)}|${Math.round(size.z)}`
+  const reset = useRef<() => void>(() => {})
+  reset.current = () => {
+    const f = framing(camera, frontal ? LABEL_DIR : BOX_DIR)
+    if (!f) return
+    const place = () => (camera.position.copy(f.position), f.target)
+    if (controls) moveControls(controls, place)
+    else camera.lookAt(place())
+  }
+
+  useEffect(() => {
+    reset.current()
+  }, [fitKey, frontal, controls]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Keep the product the same relative size when the view changes shape (e.g. switching to a vertical video).
+  const lastAspect = useRef(0)
+  useEffect(() => {
+    const aspect = canvasSize.width / Math.max(1, canvasSize.height)
+    const before = lastAspect.current
+    lastAspect.current = aspect
+    if (!before || !controls || usePlay.getState().exporting || Math.abs(aspect / before - 1) < 1e-3) return
+    const ratio = fitDistance(1, camera.fov, aspect) / fitDistance(1, camera.fov, before)
+    camera.position.sub(controls.target).multiplyScalar(ratio).add(controls.target)
+    controls.update()
+  }, [canvasSize, camera, controls])
+
+  // While the box is (un)folding, glide the camera so the whole sheet stays in view.
+  // In the video studio the camera belongs to the timeline, so it only follows when asked to.
+  const following = useRef(false)
+  useFrame((_, dt) => {
+    const { fold, playing, view } = useStore.getState()
+    const { playing: videoPlaying, exporting, recording } = usePlay.getState()
+    if (videoPlaying || exporting || recording === 'on') return
+    const active = playing || (view === 'video' ? performance.now() < viewerApi.followUntil : fold < 0.999)
+    if (!active && (!following.current || view === 'video')) return
+    following.current = active
+    if (!controls) return
+    const dir = camera.position.clone().sub(controls.target).normalize()
+    const f = framing(camera, dir)
+    if (!f) return
+    const k = 1 - Math.exp(-dt * 5)
+    controls.target.lerp(f.target, k)
+    camera.position.lerp(f.position, k)
+    controls.update()
+  })
+
+  useEffect(() => {
+    viewerApi.get = get
+    viewerApi.resetView = () => reset.current()
+  }, [get])
+
+  return null
+}
+
+/** Plays the fold animation. */
+function FoldPlayer() {
+  useFrame((_, dt) => {
+    const s = useStore.getState()
+    if (!s.playing || usePlay.getState().exporting) return
+    const next = s.fold + dt / 3.5
+    if (next >= 1) s.set({ fold: 1, playing: false })
+    else s.set({ fold: next })
+  })
+  return null
+}
+
+export default function Viewer({ geom }: { geom: DielineGeometry }) {
+  const backdrop = useStore((s) => s.backdrop)
+  const lighting = useStore((s) => s.lighting)
+  const exporting = usePlay((s) => s.exporting !== null)
+  // Videos can't be see-through, so a transparent background becomes white while exporting.
+  const bg = backdrop === 'transparent' ? (exporting ? '#ffffff' : null) : backdrop
+  const [size, setSize] = useState(() => new THREE.Vector3(100, 100, 100))
+  const onSize = useCallback(
+    (v: THREE.Vector3) => setSize((prev) => (prev.distanceTo(v) > 0.5 ? v.clone() : prev)),
+    [],
+  )
+  const floorSize = useMemo(() => {
+    const b = geom.flat
+    return Math.max(b.width, b.height) * S * 2 + 2
+  }, [geom])
+
+  return (
+    <Canvas
+      shadows
+      dpr={[1, 2]}
+      frameloop={exporting ? 'never' : 'always'}
+      camera={{ fov: 30, near: 0.01, far: 200, position: [2, 1.5, 3] }}
+      gl={{ preserveDrawingBuffer: true, antialias: true, alpha: true, toneMapping: THREE.NeutralToneMapping }}
+    >
+      {bg && <color attach="background" args={[bg]} />}
+      <Lights preset={lighting} />
+      <Product geom={geom} onSize={onSize} />
+      <ContactShadows
+        position={[0, 0, 0]}
+        scale={floorSize}
+        opacity={Math.min(0.85, LIGHTING[lighting].ground * (isDark(backdrop) ? 1.5 : 1))}
+        blur={2.4}
+        far={3}
+        resolution={1024}
+      />
+      <OrbitControls
+        makeDefault
+        enabled={!exporting}
+        enableDamping
+        dampingFactor={0.08}
+        minDistance={0.15}
+        maxDistance={40}
+        maxPolarAngle={Math.PI * 0.95}
+        onStart={() => usePlay.getState().playing && usePlay.setState({ playing: false })}
+      />
+      <CameraRig size={size} frontal={geom.dieline.mode === 'wrap'} />
+      <FoldPlayer />
+      <VideoDriver />
+    </Canvas>
+  )
+}
