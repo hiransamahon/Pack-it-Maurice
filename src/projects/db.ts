@@ -40,6 +40,8 @@ export interface Project {
   styling: Styling
   video: VideoSettings
   thumb: Blob | null
+  /** Which version of the 3D view took the picture, so that old pictures can be retaken. */
+  thumbVersion?: number
   /** File names of the artwork and foil layer, if there are any. */
   files: { artwork: string | null; foil: string | null }
 }

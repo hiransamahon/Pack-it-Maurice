@@ -24,12 +24,16 @@ interface ProjectsState {
 export const useProjects = create<ProjectsState>()(() => ({ screen: 'loading', list: [], canSave: true, current: null, opening: null, status: 'new' }))
 
 const newId = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+/** Raise this when products look different in 3D, so that saved pictures are taken again. */
+const PICTURE_VERSION = 2
 const OPEN_KEY = 'pack-it-maurice-open' // survives a reload of this tab, but not a fresh visit
 
 /** Artwork as last saved, so unchanged pictures aren't written again. */
 let savedFiles: Record<FileSlot, LoadedArtwork | null> = { artwork: null, foil: null }
 let savedNames: Project['files'] = { artwork: null, foil: null }
 let changed = false
+/** True when she changed something herself, rather than the app only taking a new picture. */
+let edited = false
 /** True when the last save had to do without a new picture, because the 3D view wasn't ready or wasn't shown. */
 let pictureDue = false
 /** True while a project is being put into the editor, so that doesn't count as a change by the user. */
@@ -75,6 +79,7 @@ function freeName(base: string): string {
 function touch() {
   if (loading || !useProjects.getState().current) return
   changed = true
+  edited = true
   if (useProjects.getState().status !== 'saving') useProjects.setState({ status: 'saving' })
   clearTimeout(timer)
   timer = setTimeout(save, 1200)
@@ -91,6 +96,8 @@ async function write() {
   const { current, list, canSave } = useProjects.getState()
   if (!current || !changed || !canSave) return
   changed = false
+  const byHer = edited
+  edited = false
   const before = list.find((p) => p.id === current.id)
   const s = useStore.getState()
   const files: Partial<Record<FileSlot, Blob | null>> = {}
@@ -101,20 +108,24 @@ async function write() {
     files[slot] = nowFiles[slot]?.source ?? null
     names[slot] = nowFiles[slot]?.name ?? null
   }
-  const project: Project = { ...snapshot(), id: current.id, name: current.name, created: current.created, updated: Date.now(), files: names, thumb: before?.thumb ?? null }
+  const project: Project = { ...snapshot(), id: current.id, name: current.name, created: current.created, updated: byHer || !before ? Date.now() : before.updated, files: names, thumb: before?.thumb ?? null, thumbVersion: before?.thumbVersion }
   const picture = await takePicture().catch(() => null)
   pictureDue = !picture
-  if (picture) project.thumb = picture
+  if (picture) {
+    project.thumb = picture
+    project.thumbVersion = PICTURE_VERSION
+  }
   try {
     await putProject(project, files)
     savedFiles = nowFiles
     savedNames = names
-    useProjects.setState((p) => ({ list: [project, ...p.list.filter((q) => q.id !== project.id)], status: changed ? 'saving' : 'saved' }))
+    useProjects.setState((p) => ({ list: [project, ...p.list.filter((q) => q.id !== project.id)].sort((a, b) => b.updated - a.updated), status: changed ? 'saving' : 'saved' }))
     if (!before) askToKeep()
     // On a slow device the first save can come before the 3D view has started, so try again shortly.
     if (pictureDue && !changed && s.view !== 'dieline') timer = setTimeout(retakePicture, 1500)
   } catch (err) {
     changed = true
+    edited = byHer
     useProjects.setState({ status: 'failed' })
     const full = (err as DOMException)?.name === 'QuotaExceededError'
     s.notify(full ? 'This device is out of space, so your latest changes are not saved. Delete an old packaging on the home screen.' : 'Your latest changes could not be saved on this device.', 'error')
@@ -212,8 +223,9 @@ export async function openProject(id: string) {
     s.setFoilMask(loaded.foil)
     savedFiles = loaded
     changed = false
-    pictureDue = !p.thumb
+    pictureDue = !p.thumb || p.thumbVersion !== PICTURE_VERSION
     enter({ id: p.id, name: p.name, created: p.created }, false)
+    if (pictureDue) timer = setTimeout(retakePicture, 1500)
   } catch (err) {
     useProjects.setState({ opening: null, screen: 'home' })
     useStore.getState().notify(`"${p.name}" could not be opened: ${(err as Error).message}.`, 'error')
