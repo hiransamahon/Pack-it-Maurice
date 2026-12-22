@@ -31,7 +31,15 @@ function useMaterials(geom: DielineGeometry) {
   )
   const inside = useMemo(() => {
     const board = look === 'kraft' ? BOARD.kraft : BOARD.white
-    return new THREE.MeshStandardMaterial({ color: board.inside, side: THREE.BackSide, roughness: 0.9 })
+    return new THREE.MeshStandardMaterial({
+      color: board.inside,
+      side: THREE.BackSide,
+      roughness: 0.9,
+      // Where two layers touch back to back (such as a double handle), the printed side must win or they flicker.
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 4,
+    })
   }, [look])
 
   useEffect(() => () => outside.dispose(), [outside])
