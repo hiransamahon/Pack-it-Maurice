@@ -1,6 +1,10 @@
 # Pack it Maurice
 
-A free desktop app for designing packaging: generate dielines, design them in Illustrator, preview the result in 3D, and make product videos.
+A free app for designing packaging: generate dielines, design them in Illustrator, preview the result in 3D, and make product videos.
+
+**Use it at [pack-it-maurice.vercel.app](https://pack-it-maurice.vercel.app).** Press *Install app* there to give it its own icon and use it without internet. It is also available as a Windows app under [Releases](https://github.com/hiransamahon/Pack-it-Maurice/releases/latest).
+
+Everything you make is saved by itself on the home screen, with its artwork, finishes and video. It is kept in the browser on your own device and is never uploaded, so clearing the browser's site data deletes it.
 
 ## How it works
 
@@ -34,6 +38,8 @@ npm run dist:portable  # builds a single no-install .exe into release/
 
 - `src/dieline/`: templates and dieline geometry. Each template is a tree of panels joined by hinges (fold lines), which drives the cut/fold lines, the exports and the 3D fold.
 - `src/design/`: designs made with Claude. `prompt.ts` writes the request, `spec.ts` reads and checks the reply, `folded.ts`, `round.ts` and `soft.ts` turn it into a dieline. Replies are plain data: sums are worked out by `expr.ts`, never run as code.
+- `src/projects/`: the home screen and saved packagings (IndexedDB).
+- `build/sw.js`: lets the web version open without internet. `vite.config.ts` fills in the file list for every build.
 - `src/export/`: SVG, PDF and Illustrator (.jsx) exporters.
 - `src/three/`: 3D preview (three.js via react-three-fiber), lighting presets (`Lights.tsx`) and board, foil and embossing materials (`finish.ts`).
 - `src/video/`: video studio. `timeline.ts` holds the camera maths, `presets.ts` the ready-made moves, `render.ts` draws every frame offline and encodes it with mediabunny (WebCodecs).
