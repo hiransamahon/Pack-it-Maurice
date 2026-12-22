@@ -4,7 +4,11 @@ A free desktop app for designing packaging: generate dielines, design them in Il
 
 ## How it works
 
-1. **Pick a shape and size**: tuck end box, sleeve or wrap-around label.
+1. **Pick a shape and size**: tuck end box, sleeve or wrap-around label. Or **describe or sketch your own**:
+   - Write what you'd like, or tick that you'll add a picture. The app copies a request; paste it into a normal [Claude](https://claude.ai) chat (a free account is enough) and send it.
+   - Copy Claude's reply and paste it back. The app builds the dieline and the 3D model: boxes, bags, trays, two-piece boxes, bottles, jars, cups, pouches and pillow boxes.
+   - The app test-folds every design. If something doesn't fit, it says what and writes a fix request for Claude.
+   - Sizes can be changed afterwards, and *Change with Claude* asks for bigger changes.
 2. **Get the template**: export the dieline as
    - **Illustrator script (.jsx)**: in Illustrator use *File › Scripts › Other Script…*. It builds a CMYK document with locked layers (Cut, Fold, Bleed, Safe zone, Glue, Panel names) and the *CutContour* / *Crease* spot colours that printers expect. Design on the **Artwork** layer.
    - **PDF** or **SVG**: the same lines, 1:1 in millimetres.
@@ -29,6 +33,7 @@ npm run dist:portable  # builds a single no-install .exe into release/
 ```
 
 - `src/dieline/`: templates and dieline geometry. Each template is a tree of panels joined by hinges (fold lines), which drives the cut/fold lines, the exports and the 3D fold.
+- `src/design/`: designs made with Claude. `prompt.ts` writes the request, `spec.ts` reads and checks the reply, `folded.ts`, `round.ts` and `soft.ts` turn it into a dieline. Replies are plain data: sums are worked out by `expr.ts`, never run as code.
 - `src/export/`: SVG, PDF and Illustrator (.jsx) exporters.
 - `src/three/`: 3D preview (three.js via react-three-fiber), lighting presets (`Lights.tsx`) and board, foil and embossing materials (`finish.ts`).
 - `src/video/`: video studio. `timeline.ts` holds the camera maths, `presets.ts` the ready-made moves, `render.ts` draws every frame offline and encodes it with mediabunny (WebCodecs).
