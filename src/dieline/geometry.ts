@@ -121,6 +121,28 @@ function union(polys: Pt[][]): Pt[][] {
   return solution.map(fromClip)
 }
 
+/** Area in mm² that two shapes share. */
+export function overlapArea(a: Pt[], b: Pt[]): number {
+  const c = new ClipperLib.Clipper()
+  c.AddPath(toClip(a), ClipperLib.PolyType.ptSubject, true)
+  c.AddPath(toClip(b), ClipperLib.PolyType.ptClip, true)
+  const solution = new ClipperLib.Paths()
+  c.Execute(ClipperLib.ClipType.ctIntersection, solution, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero)
+  return solution.reduce((s: number, p: { X: number; Y: number }[]) => s + Math.abs(ClipperLib.Clipper.Area(p)), 0) / (SCALE * SCALE)
+}
+
+/** What is left of a shape after cutting another one away, with a little clearance. Returns the largest part. */
+export function trimAway(a: Pt[], b: Pt[], clearance: number): Pt[] | null {
+  const c = new ClipperLib.Clipper()
+  c.AddPath(toClip(a), ClipperLib.PolyType.ptSubject, true)
+  c.AddPaths(offset([b], clearance).map(toClip), ClipperLib.PolyType.ptClip, true)
+  const solution = new ClipperLib.Paths()
+  c.Execute(ClipperLib.ClipType.ctDifference, solution, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero)
+  const area = (p: { X: number; Y: number }[]) => Math.abs(ClipperLib.Clipper.Area(p))
+  const best = (solution as { X: number; Y: number }[][]).sort((p, q) => area(q) - area(p))[0]
+  return best ? fromClip(best) : null
+}
+
 function offset(polys: Pt[][], delta: number): Pt[][] {
   const co = new ClipperLib.ClipperOffset(2, 0.05 * SCALE)
   co.AddPaths(polys.map(toClip), ClipperLib.JoinType.jtMiter, ClipperLib.EndType.etClosedPolygon)
@@ -167,7 +189,10 @@ const fmt = (n: number) => (Math.round(n * 10) / 10).toString()
 
 export function computeGeometry(dieline: Dieline, bleed: number, safe: number): DielineGeometry {
   const { panels } = dieline
-  const hinges: Seg[] = panels.filter((p) => p.hinge).map((p) => p.hinge!)
+  const creases: Seg[] = panels.filter((p) => p.hinge && p.fold !== 0).map((p) => p.hinge!)
+  for (const c of dieline.creases ?? []) for (let i = 1; i < c.length; i++) creases.push([c[i - 1], c[i]])
+  // A panel that isn't folded simply carries on from its neighbour: no crease, but no cut either.
+  const hinges: Seg[] = [...creases, ...panels.filter((p) => p.hinge && p.fold === 0).map((p) => p.hinge!)]
 
   // Every panel edge that is not a hinge is a cut.
   const cutSegs: Seg[] = []
@@ -193,11 +218,11 @@ export function computeGeometry(dieline: Dieline, bleed: number, safe: number): 
     const w = b.maxX - b.minX
     const h = b.maxY - b.minY
     const small = Math.min(w, h)
-    const rotate = h > w * 1.8 && w < 25 ? -90 : 0
+    const rotate = p.labelRotate ?? (h > w * 1.8 && w < 25 ? -90 : 0)
     return {
       text: p.name,
       sub: `${fmt(w)} × ${fmt(h)}`,
-      at: polyCentroid(p.poly),
+      at: p.labelAt ?? polyCentroid(p.poly),
       size: Math.max(2, Math.min(7, small * 0.16)),
       rotate,
     }
@@ -215,7 +240,7 @@ export function computeGeometry(dieline: Dieline, bleed: number, safe: number): 
   return {
     dieline,
     cuts: chain(dedupe(cutSegs)),
-    folds: chain(dedupe(hinges)),
+    folds: chain(dedupe(creases)),
     bleed: bleedPolys,
     safe: safePolys,
     glue,
