@@ -1,7 +1,10 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
+import { setUpInstall } from './install'
 import './styles.css'
+
+setUpInstall()
 
 if (import.meta.env.DEV) {
   // Testing hooks, only in development builds.
