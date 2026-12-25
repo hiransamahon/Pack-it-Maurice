@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { TEMPLATES } from '../dieline/templates'
 import { InstallButton } from '../install'
 import { useStore } from '../store'
+import { NewScene } from '../scene/SceneEditor'
 import { Logo, ShapeIcon } from '../ui/icons'
+import { useBlobUrl } from '../ui/useBlobUrl'
 import type { Project } from './db'
 import { duplicateProject, openProject, removeProject, renameProject, startProject, useProjects } from './store'
 
@@ -40,13 +42,14 @@ export function Home() {
       <main>
         <section>
           <h2>Start something new</h2>
-          <div className="starts">
+          <div className={`starts ${list.filter((p) => !p.members).length > 1 ? 'with-scene' : ''}`}>
             {TEMPLATES.map((t) => (
               <button key={t.id} className="shape" onClick={() => startProject(t.id)} title={t.description}>
                 <ShapeIcon id={t.id} />
                 <span>{t.name}</span>
               </button>
             ))}
+            <NewScene />
             <button className="shape describe-start" onClick={() => setIdea({ mode: 'new' })}>
               <strong>Describe or sketch your own</strong>
               <span>Boxes, bags, bottles, pouches and more, or pick a ready-made design</span>
@@ -73,17 +76,6 @@ export function Home() {
   )
 }
 
-function useBlobUrl(blob: Blob | null) {
-  const [url, setUrl] = useState<string | null>(null)
-  useEffect(() => {
-    if (!blob) return setUrl(null)
-    const u = URL.createObjectURL(blob)
-    setUrl(u)
-    return () => URL.revokeObjectURL(u)
-  }, [blob])
-  return url
-}
-
 function Card({ project: p }: { project: Project }) {
   const opening = useProjects((s) => s.opening)
   const notify = useStore((s) => s.notify)
@@ -91,6 +83,7 @@ function Card({ project: p }: { project: Project }) {
   const [menu, setMenu] = useState<'closed' | 'open' | 'delete'>('closed')
   const [renaming, setRenaming] = useState(false)
   const box = useRef<HTMLDivElement>(null)
+  const usedIn = useProjects((s) => s.list.find((q) => q.members?.some((m) => m.project === p.id))?.name)
 
   useEffect(() => {
     if (menu === 'closed') return
@@ -161,7 +154,7 @@ function Card({ project: p }: { project: Project }) {
               </button>
             ) : (
               <button role="menuitem" className="danger sure" onClick={() => attempt(removeProject(p.id))}>
-                Delete for good?
+                {usedIn ? `Also in "${usedIn.slice(0, 22)}". Delete?` : 'Delete for good?'}
               </button>
             )}
           </div>

@@ -4,6 +4,7 @@ import { specOf } from '../design/build'
 import { iconFor } from '../design/icon'
 import { TEMPLATES, defaultParams } from '../dieline/templates'
 import { STYLING, findTemplate, useStore } from '../store'
+import { arrange, clearCast, loadCast, newKey, useCast, type Member } from '../scene/cast'
 import { takePicture } from '../three/camera'
 import { usePlay, useVideo } from '../video/store'
 import { deleteProject, getFile, listProjects, putProject, type FileSlot, type Project, type Styling, type VideoSettings } from './db'
@@ -52,6 +53,8 @@ const styling = (): Styling => {
 
 function snapshot(): Omit<Project, 'id' | 'name' | 'created' | 'updated' | 'thumb' | 'files'> {
   const s = useStore.getState()
+  if (s.scene)
+    return { templateId: 'scene', shape: 'Scene', icon: 'scene', source: null, params: {}, styling: styling(), video: video(), members: s.scene }
   const design = s.designs.find((d) => d.id === s.templateId)
   const spec = design ? specOf(design) : null
   const t = findTemplate(s.templateId, s.designs) ?? TEMPLATES[0]
@@ -111,7 +114,8 @@ async function write() {
     names[slot] = nowFiles[slot]?.name ?? null
   }
   const project: Project = { ...snapshot(), id: current.id, name: current.name, created: current.created, updated: byHer || !before ? Date.now() : before.updated, files: names, thumb: before?.thumb ?? null, thumbVersion: before?.thumbVersion }
-  const picture = await takePicture().catch(() => null)
+  // A scene that is still being set up would make a half-empty picture.
+  const picture = useCast.getState().loading ? null : await takePicture().catch(() => null)
   pictureDue = !picture
   if (picture) {
     project.thumb = picture
@@ -155,7 +159,10 @@ function show(p: { templateId: string; params: Project['params']; styling: Styli
   const s = useStore.getState()
   s.setArtwork(null)
   s.setFoilMask(null)
+  clearCast()
   s.set({
+    scene: null,
+    chosen: null,
     ...p.styling,
     templateId: p.templateId,
     params: { ...useStore.getState().params, [p.templateId]: p.params },
@@ -196,6 +203,63 @@ export async function startDesign(source: string) {
   await startProject(useStore.getState().addDesign(source), true)
 }
 
+// ---------- product family scenes ----------
+
+function showScene(members: Member[], look: Styling, film: VideoSettings) {
+  const s = useStore.getState()
+  s.setArtwork(null)
+  s.setFoilMask(null)
+  clearCast()
+  s.set({ ...look, scene: members, chosen: null, fold: 1, playing: false, view: '3d' })
+  usePlay.setState({ time: 0, playing: false, selected: null, thumbs: {}, undo: [], music: null })
+  useVideo.setState(film)
+}
+const sizeOf = (m: Member) => useCast.getState().actors[m.project]?.size ?? { x: 80, y: 100, z: 50 }
+const stand = (project: string): Member => ({ key: newKey(), project, x: 0, y: 0, z: 0, turn: 0 })
+function report(missing: string[]) {
+  if (missing.length) useStore.getState().notify(`${missing.join(', ')} could not be shown in this scene.`, 'warn')
+}
+
+/** Puts saved packagings together in a new scene. */
+export async function startScene(ids: string[]) {
+  await save()
+  loading = true
+  try {
+    const { bleed, safe } = useStore.getState()
+    showScene([], { ...STYLING, bleed, safe }, { ...video(), clips: [] })
+    savedFiles = { artwork: null, foil: null }
+    savedNames = { artwork: null, foil: null }
+    changed = false
+    pictureDue = false
+    enter({ id: newId(), name: freeName('Family scene'), created: Date.now() }, true)
+    report(await loadCast(ids, useProjects.getState().list))
+    const { actors } = useCast.getState()
+    useStore.getState().set({ scene: arrange(ids.filter((id) => actors[id]).map(stand), 'group', sizeOf) })
+  } finally {
+    loading = false
+  }
+  touch()
+}
+
+/** Adds more packagings to the open scene, to the right of the others. */
+export async function addToScene(ids: string[]) {
+  report(await loadCast(ids, useProjects.getState().list))
+  const { scene, set } = useStore.getState()
+  if (!scene) return
+  const { actors } = useCast.getState()
+  let edge = Math.max(0, ...scene.map((m) => m.x + sizeOf(m).x / 2))
+  const added = ids
+    .filter((id) => actors[id])
+    .map(stand)
+    .map((m) => {
+      const w = sizeOf(m).x
+      const x = scene.length ? edge + 20 + w / 2 : 0
+      edge = x + w / 2
+      return { ...m, x: Math.round(x) }
+    })
+  set({ scene: [...scene, ...added], chosen: added[0]?.key ?? null })
+}
+
 export async function openProject(id: string) {
   if (useProjects.getState().opening) return
   await save()
@@ -203,6 +267,26 @@ export async function openProject(id: string) {
   if (!p) return
   useProjects.setState({ opening: id })
   loading = true
+  if (p.members) {
+    const { list } = useProjects.getState()
+    const still = p.members.filter((m) => list.some((q) => q.id === m.project))
+    try {
+      showScene(still, p.styling, p.video)
+      savedFiles = { artwork: null, foil: null }
+      savedNames = p.files
+      changed = false
+      pictureDue = !p.thumb || p.thumbVersion !== PICTURE_VERSION
+      enter({ id: p.id, name: p.name, created: p.created }, false)
+      report(await loadCast(still.map((m) => m.project), list))
+    } finally {
+      loading = false
+    }
+    if (still.length < p.members.length) {
+      useStore.getState().notify('Some packaging in this scene was deleted, so it is no longer here.', 'warn')
+      touch()
+    }
+    return
+  }
   try {
     const s = useStore.getState()
     if (p.source && !s.designs.some((d) => d.id === p.templateId)) s.set({ designs: [...s.designs, { id: p.templateId, source: p.source }] })
@@ -247,6 +331,8 @@ async function leave() {
   // Pictures are only kept in memory while they are being worked on.
   useStore.getState().setArtwork(null)
   useStore.getState().setFoilMask(null)
+  useStore.getState().set({ scene: null, chosen: null })
+  clearCast()
   savedFiles = { artwork: null, foil: null }
   changed = false
   loading = false
@@ -332,7 +418,7 @@ export async function startUp() {
   if (started) return
   started = true
   useStore.subscribe((now, before) => {
-    const same = (['templateId', 'bleed', 'safe', 'look', 'finish', 'lighting', 'backdrop', 'artwork', 'placement', 'foilMask', 'foilStyle', 'relief'] as const).every((k) => now[k] === before[k])
+    const same = (['templateId', 'bleed', 'safe', 'look', 'finish', 'lighting', 'backdrop', 'artwork', 'placement', 'foilMask', 'foilStyle', 'relief', 'scene'] as const).every((k) => now[k] === before[k])
     // Coming back to the 3D view after working on the dieline alone.
     if (pictureDue && now.view !== before.view && now.view !== 'dieline' && !loading) {
       clearTimeout(timer)

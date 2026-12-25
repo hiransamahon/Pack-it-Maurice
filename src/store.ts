@@ -5,6 +5,7 @@ import type { Params } from './dieline/types'
 import type { LoadedArtwork } from './artwork/load'
 import type { Placement } from './artwork/placement'
 import type { Mark } from './check/analyse'
+import type { Member } from './scene/cast'
 import { designTemplate, type SavedDesign } from './design/build'
 import type { Template } from './dieline/types'
 
@@ -78,6 +79,10 @@ interface State {
   foilMask: LoadedArtwork | null
   foilStyle: FoilStyle
   relief: Relief
+  /** The packagings standing in the open scene. Null while a single packaging is open. */
+  scene: Member[] | null
+  /** The packaging in the scene that was tapped last. */
+  chosen: string | null
   designs: SavedDesign[]
   idea: Idea
   sheet: SheetPlan
@@ -119,6 +124,8 @@ export const useStore = create<State>()(
       adjusting: false,
       marks: [],
       foilMask: null,
+      scene: null,
+      chosen: null,
       designs: [],
       idea: NO_IDEA,
       sheet: { size: 'sra3', w: 600, h: 400, margin: 10, gap: 1, quantity: 100, spare: 5 },

@@ -7,12 +7,12 @@ import type { DielineGeometry } from '../dieline/geometry'
 import { isDark, useStore } from '../store'
 import { usePlay } from '../video/store'
 import { VideoDriver } from '../video/VideoDriver'
-import { buildFoldModel, type BuiltModel } from './foldModel'
-import { buildRoundModel } from './roundModel'
-import { buildSoftModel } from './softModel'
-import { buildWrapModel } from './wrapModel'
+import { useCast } from '../scene/cast'
+import { Family } from '../scene/Family'
+import type { BuiltModel } from './foldModel'
+import { productModel } from './product'
 import { fitDistance, moveControls, S, viewerApi, type Controls } from './camera'
-import { outsideMaterial } from './finish'
+import { insideMaterial, outsideMaterial } from './finish'
 import { Lights, LIGHTING } from './Lights'
 import { BOARD, placeholderCanvas } from './textures'
 
@@ -62,18 +62,7 @@ function useMaterials(geom: DielineGeometry) {
     () => outsideMaterial({ base, finish, mask, foil, relief, anisotropy: gl.capabilities.getMaxAnisotropy() }),
     [base, finish, mask, foil, relief, gl],
   )
-  const inside = useMemo(() => {
-    const board = look === 'kraft' ? BOARD.kraft : BOARD.white
-    return new THREE.MeshStandardMaterial({
-      color: board.inside,
-      side: THREE.BackSide,
-      roughness: 0.9,
-      // Where two layers touch back to back (such as a double handle), the printed side must win or they flicker.
-      polygonOffset: true,
-      polygonOffsetFactor: 1,
-      polygonOffsetUnits: 4,
-    })
-  }, [look])
+  const inside = useMemo(() => insideMaterial(look), [look])
 
   useEffect(() => () => outside.dispose(), [outside])
   useEffect(() => () => inside.dispose(), [inside])
@@ -84,13 +73,7 @@ function Product({ geom, onSize }: { geom: DielineGeometry; onSize: (v: THREE.Ve
   const { outside, inside } = useMaterials(geom)
   const fold = useStore((s) => s.fold)
 
-  const model: BuiltModel = useMemo(() => {
-    const d = geom.dieline
-    if (d.round) return buildRoundModel(d.round, geom.doc, outside, inside)
-    if (d.soft) return buildSoftModel(d.soft, geom.doc, outside, inside)
-    if (d.wrap) return buildWrapModel(d.wrap, geom.doc, outside, inside)
-    return buildFoldModel(d, geom.doc, outside, inside)
-  }, [geom, outside, inside])
+  const model: BuiltModel = useMemo(() => productModel(geom, outside, inside), [geom, outside, inside])
 
   useEffect(() => () => model.dispose(), [model])
   useEffect(() => model.setFold(fold), [model, fold])
@@ -107,6 +90,8 @@ function Product({ geom, onSize }: { geom: DielineGeometry; onSize: (v: THREE.Ve
 
 /** Three-quarter view for boxes; labels are viewed nearly head-on so the front reads. */
 const BOX_DIR = new THREE.Vector3(0.55, 0.32, 0.85).normalize()
+/** Scenes are seen a little more from the front, so nothing hides behind its neighbour. */
+const SCENE_DIR = new THREE.Vector3(0.28, 0.3, 1).normalize()
 const LABEL_DIR = new THREE.Vector3(0.12, 0.2, 1).normalize()
 
 /** Where the camera should be to fit the model's current shape, looking from `dir`. */
@@ -115,7 +100,10 @@ function framing(camera: THREE.PerspectiveCamera, dir: THREE.Vector3) {
   if (!obj) return null
   const sphere = new THREE.Box3().setFromObject(obj, true).getBoundingSphere(new THREE.Sphere())
   let dist = fitDistance(sphere.radius, camera.fov, camera.aspect)
-  if (useStore.getState().view !== 'video') {
+  const { view, scene } = useStore.getState()
+  // A group is wider than it is tall, so it can come closer than its size suggests.
+  if (scene && view !== 'video') dist *= 0.84
+  else if (view !== 'video') {
     // Sit a little higher and further back, clear of the fold slider at the bottom.
     dist *= 1.12
     sphere.center.y -= sphere.radius * 0.12
@@ -124,16 +112,15 @@ function framing(camera: THREE.PerspectiveCamera, dir: THREE.Vector3) {
 }
 
 /** Frames the camera on the product when its shape changes, and follows it while it folds. */
-function CameraRig({ size, frontal }: { size: THREE.Vector3; frontal: boolean }) {
+function CameraRig({ from, fitKey }: { from: THREE.Vector3; fitKey: string }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
   const controls = useThree((s) => s.controls) as unknown as Controls | null
   const get = useThree((s) => s.get)
   const canvasSize = useThree((s) => s.size)
 
-  const fitKey = `${Math.round(size.x)}|${Math.round(size.y)}|${Math.round(size.z)}`
   const reset = useRef<() => void>(() => {})
   reset.current = () => {
-    const f = framing(camera, frontal ? LABEL_DIR : BOX_DIR)
+    const f = framing(camera, from)
     if (!f) return
     const place = () => (camera.position.copy(f.position), f.target)
     if (controls) moveControls(controls, place)
@@ -142,7 +129,7 @@ function CameraRig({ size, frontal }: { size: THREE.Vector3; frontal: boolean })
 
   useEffect(() => {
     reset.current()
-  }, [fitKey, frontal, controls]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [fitKey, from, controls]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keep the product the same relative size when the view changes shape (e.g. switching to a vertical video).
   const lastAspect = useRef(0)
@@ -196,7 +183,8 @@ function FoldPlayer() {
   return null
 }
 
-function Viewer({ geom }: { geom: DielineGeometry }) {
+/** The 3D view: one packaging (`geom`), or all those in the open scene (`family`). */
+function Viewer({ geom, family }: { geom?: DielineGeometry; family?: boolean }) {
   const backdrop = useStore((s) => s.backdrop)
   const lighting = useStore((s) => s.lighting)
   const exporting = usePlay((s) => s.exporting !== null)
@@ -208,9 +196,14 @@ function Viewer({ geom }: { geom: DielineGeometry }) {
     [],
   )
   const floorSize = useMemo(() => {
-    const b = geom.flat
-    return Math.max(b.width, b.height) * S * 2 + 2
-  }, [geom])
+    if (!geom) return Math.max(size.x, size.z) * S * 1.8 + 2
+    return Math.max(geom.flat.width, geom.flat.height) * S * 2 + 2
+  }, [geom, size])
+
+  // In a scene the camera stays put while things are moved about, and only steps back when something is added.
+  const standing = useStore((s) => s.scene)
+  const actors = useCast((s) => s.actors)
+  const fitKey = family ? `scene ${standing?.filter((m) => actors[m.project]).length}` : `${Math.round(size.x)}|${Math.round(size.y)}|${Math.round(size.z)}`
 
   return (
     <Canvas
@@ -222,7 +215,8 @@ function Viewer({ geom }: { geom: DielineGeometry }) {
     >
       {bg && <color attach="background" args={[bg]} />}
       <Lights preset={lighting} />
-      <Product geom={geom} onSize={onSize} />
+      {geom && <Product geom={geom} onSize={onSize} />}
+      {family && <Family onSize={onSize} />}
       <ContactShadows
         position={[0, 0, 0]}
         scale={floorSize}
@@ -241,7 +235,7 @@ function Viewer({ geom }: { geom: DielineGeometry }) {
         maxPolarAngle={Math.PI * 0.95}
         onStart={() => usePlay.getState().playing && usePlay.setState({ playing: false })}
       />
-      <CameraRig size={size} frontal={geom.dieline.mode !== 'fold'} />
+      <CameraRig fitKey={fitKey} from={family ? SCENE_DIR : geom?.dieline.mode === 'fold' ? BOX_DIR : LABEL_DIR} />
       <FoldPlayer />
       <VideoDriver />
     </Canvas>

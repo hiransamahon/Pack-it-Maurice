@@ -20,6 +20,7 @@ export function ShapeIcon({ id }: { id: string }) {
       </svg>
     )
   const own: Record<string, string[]> = {
+    scene: ['M17 12 H29 V34 H17 Z', 'M29 12 L34 9 V31 L29 34 M17 12 L22 9 H34', 'M5 26 H14 V42 H5 Z M6 22 H13 V26 H6 Z', 'M24 30 H40 V43 H24 Z M40 30 L44 27 V40 L40 43 M34 27 H44'],
     box: ['M14 14 L28 10 L38 14 L24 18 Z', 'M14 14 V40 L24 44 V18', 'M24 44 L38 40 V14'],
     bag: ['M10 16 H34 V44 H10 Z', 'M34 16 L40 12 V40 L34 44', 'M10 16 L16 12 H40', 'M17 21 V12 C17 5 27 5 27 12 V21'],
     tray: ['M5 26 L27 20 L43 26 L21 33 Z', 'M5 26 V36 L21 43 V33', 'M21 43 L43 36 V26', 'M5 15 L27 9 L43 15 L21 22 Z', 'M5 15 V19 M43 15 V19 M21 22 V26'],

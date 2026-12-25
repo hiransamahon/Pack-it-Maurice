@@ -4,21 +4,21 @@ import { TEMPLATES, defaultParams } from './dieline/templates'
 import { specOf } from './design/build'
 import { DescribeDialog } from './design/DescribeDialog'
 import { iconFor } from './design/icon'
-import { Home, ProjectName } from './projects/Home'
-import { goHome, startProject, startUp, useProjects } from './projects/store'
+import { Home } from './projects/Home'
+import { startProject, startUp, useProjects } from './projects/store'
 import { ACCEPTED, loadArtwork } from './artwork/load'
 import { composeArtwork, fillShape, matchesBoard, sharpSide, type Placement } from './artwork/placement'
 import { PrintCheck } from './check/PrintCheck'
+import { SceneEditor } from './scene/SceneEditor'
 import { SheetDialog } from './sheet/SheetDialog'
 import { buildSvg } from './export/svg'
 import { buildIllustratorScript } from './export/illustrator'
 import { buildPdf } from './export/pdf'
 import { safeName, saveFile, showInFolder } from './export/save'
-import { findTemplate, isDark, useStore, type Finish, type Lighting, type Look, type Relief, type Units, type ViewMode } from './store'
+import { findTemplate, isDark, useStore, type Finish, type Look, type Relief } from './store'
 import type { LoadedArtwork } from './artwork/load'
-import { captureImage, viewerApi } from './three/camera'
+import { captureImage } from './three/camera'
 import { FOILS } from './three/finish'
-import { LIGHTING } from './three/Lights'
 import Viewer from './three/Viewer'
 import { ExportDialog, MovesPanel, pickMusic, RecordingOverlay, Timeline, VideoPanel } from './video/Studio'
 import { ASPECTS, useVideo } from './video/store'
@@ -26,24 +26,16 @@ import { BOARD } from './three/textures'
 import { ArtworkPlacement } from './ui/ArtworkPlacement'
 import DielineView from './ui/DielineView'
 import { LengthField, Section, Segmented, SelectField } from './ui/fields'
-import { Logo, ShapeIcon } from './ui/icons'
-
-const BACKDROPS: [string, string][] = [
-  ['#eef5fc', 'Pale blue'],
-  ['#ffffff', 'White'],
-  ['#cfe5fc', 'Sky'],
-  ['#037ef3', 'Bright blue'],
-  ['#f4ece1', 'Cream'],
-  ['#f9dfe3', 'Blush'],
-  ['#dcecdf', 'Sage'],
-  ['#1b232c', 'Charcoal'],
-  ['transparent', 'Transparent (for saving PNG images)'],
-]
+import { ShapeIcon } from './ui/icons'
+import { LightAndBackground } from './ui/LightAndBackground'
+import { TopBar } from './ui/TopBar'
+import { ViewerOverlay } from './ui/ViewerOverlay'
 
 const fmt = (n: number) => String(Math.round(n * 10) / 10)
 
 export default function App() {
   const screen = useProjects((s) => s.screen)
+  const scene = useStore((s) => s.scene !== null)
   useEffect(() => {
     void startUp()
   }, [])
@@ -67,7 +59,7 @@ export default function App() {
   return (
     <>
       {screen === 'home' && <Home />}
-      {screen === 'editor' && <Editor />}
+      {screen === 'editor' && (scene ? <SceneEditor /> : <Editor />)}
       <DescribeDialog />
       <Toast />
     </>
@@ -150,37 +142,14 @@ function Editor() {
 
   return (
     <div className={`app ${inStudio ? 'video' : ''}`}>
-      <header className="topbar">
-        <button className="brand" onClick={goHome} title="Back to all your packaging">
-          <Logo />
-          <span className="name">
-            Pack it <em>Maurice</em>
-          </span>
-          <span className="to-home">Home</span>
-        </button>
-        <Segmented<ViewMode>
-          value={s.view}
-          onChange={(view) => s.set({ view })}
-          options={[
-            { value: 'split', label: 'Side by side' },
-            { value: 'dieline', label: 'Dieline' },
-            { value: '3d', label: '3D' },
-            { value: 'video', label: 'Video' },
-          ]}
-        />
-        <ProjectName />
-        <div className="topbar-right">
-          <Segmented<Units>
-            small
-            value={s.units}
-            onChange={(units) => s.set({ units })}
-            options={[
-              { value: 'mm', label: 'mm' },
-              { value: 'in', label: 'in' },
-            ]}
-          />
-        </div>
-      </header>
+      <TopBar
+        views={[
+          { value: 'split', label: 'Side by side' },
+          { value: 'dieline', label: 'Dieline' },
+          { value: '3d', label: '3D' },
+          { value: 'video', label: 'Video' },
+        ]}
+      />
 
       {inStudio ? (
         <MovesPanel foldable={foldable} />
@@ -293,7 +262,7 @@ function Editor() {
             <Suspense fallback={<div className="loading">Loading 3D…</div>}>
               <Viewer geom={geom} />
             </Suspense>
-            <ViewerOverlay foldable={foldable && !inStudio} hint={!inStudio} onSnapshot={() => exportFile('png3d')} />
+            <ViewerOverlay foldable={foldable && !inStudio} hint={inStudio ? null : 'Drag to rotate · right-drag to pan · scroll to zoom'} onSnapshot={() => exportFile('png3d')} />
             {inStudio && <RecordingOverlay />}
           </div>
         )}
@@ -370,40 +339,7 @@ function Editor() {
                 ]}
               />
             </div>
-            <SelectField
-              label="Lighting"
-              value={s.lighting}
-              onChange={(v) => s.set({ lighting: v as Lighting })}
-              options={(Object.keys(LIGHTING) as Lighting[]).map((k) => ({ value: k, label: `${LIGHTING[k].name}: ${LIGHTING[k].hint.toLowerCase()}` }))}
-            />
-            <div className="field">
-              <span className="field-label">Background</span>
-              <div className="swatches">
-                {BACKDROPS.map(([color, name]) => (
-                  <button
-                    key={color}
-                    className={`swatch ${color === 'transparent' ? 'sw-transparent' : ''} ${s.backdrop === color ? 'active' : ''}`}
-                    style={color === 'transparent' ? undefined : { background: color }}
-                    title={name}
-                    aria-label={name}
-                    onClick={() => s.set({ backdrop: color })}
-                  />
-                ))}
-                <label
-                  className={`swatch custom ${BACKDROPS.some(([c]) => c === s.backdrop) ? '' : 'active'}`}
-                  style={BACKDROPS.some(([c]) => c === s.backdrop) ? undefined : { background: s.backdrop }}
-                  title="Choose your own colour"
-                >
-                  {BACKDROPS.some(([c]) => c === s.backdrop) && '+'}
-                  <input
-                    type="color"
-                    aria-label="Choose your own background colour"
-                    value={s.backdrop === 'transparent' ? '#ffffff' : s.backdrop}
-                    onChange={(e) => s.set({ backdrop: e.target.value })}
-                  />
-                </label>
-              </div>
-            </div>
+            <LightAndBackground />
           </Section>
 
           <Section step={4} title="Foil and embossing">
@@ -471,45 +407,6 @@ async function switchShape(id: string) {
   const { current, status } = useProjects.getState()
   await startProject(id)
   if (current && status !== 'new') useStore.getState().notify(`Started a new packaging. "${current.name}" is on the home screen.`, 'ok')
-}
-
-function ViewerOverlay({ foldable, hint, onSnapshot }: { foldable: boolean; hint: boolean; onSnapshot: () => void }) {
-  const fold = useStore((s) => s.fold)
-  const playing = useStore((s) => s.playing)
-  const set = useStore((s) => s.set)
-  return (
-    <>
-      <div className="viewer-tools">
-        <button className="btn small" onClick={() => viewerApi.resetView?.()} title="Put the camera back">
-          Reset view
-        </button>
-        <button className="btn small primary" onClick={onSnapshot} title="Save a high-resolution PNG of this view">
-          Save image
-        </button>
-      </div>
-      {foldable && (
-        <div className="fold-bar">
-          <button
-            className="btn small"
-            onClick={() => set({ fold: fold >= 0.999 ? 0 : fold, playing: !playing })}
-          >
-            {playing ? 'Pause' : 'Play fold'}
-          </button>
-          <span className="small muted">Flat</span>
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.001}
-            value={fold}
-            onChange={(e) => set({ fold: Number(e.target.value), playing: false })}
-          />
-          <span className="small muted">Folded</span>
-        </div>
-      )}
-      {hint && <div className="viewer-hint small">Drag to rotate · right-drag to pan · scroll to zoom</div>}
-    </>
-  )
 }
 
 function ArtworkDrop(props: {

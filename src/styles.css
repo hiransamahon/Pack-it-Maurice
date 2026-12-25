@@ -1606,3 +1606,131 @@ button.finding:hover {
     overflow: visible;
   }
 }
+
+/* ---------- product family scenes ---------- */
+.starts.with-scene {
+  grid-template-columns: repeat(4, 118px) minmax(200px, 1fr);
+}
+.members {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.member {
+  display: grid;
+  grid-template-columns: 52px 1fr;
+  align-items: center;
+  gap: 12px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  text-align: left;
+}
+.member:hover {
+  border-color: var(--line-2);
+}
+.member.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.member img,
+.member svg {
+  width: 52px;
+  height: 39px;
+  border-radius: 6px;
+  object-fit: cover;
+  color: var(--accent-2);
+}
+.member span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.note {
+  margin: 12px 0 0;
+}
+.setting-up {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  pointer-events: none;
+}
+.modal.pick {
+  display: flex;
+  flex-direction: column;
+  width: min(720px, 94vw);
+}
+.picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+  padding: 3px;
+  overflow-y: auto;
+}
+.pick-one {
+  position: relative;
+  padding: 0 0 9px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: #fff;
+  overflow: hidden;
+}
+.pick-one img,
+.pick-one svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+.pick-one svg {
+  padding: 22px;
+  background: #eef5fc;
+  color: var(--accent-2);
+}
+.pick-one b {
+  display: block;
+  margin-top: 8px;
+  padding: 0 10px;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pick-one i {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: rgba(11, 31, 51, 0.22);
+  color: #fff;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 700;
+}
+.pick-one.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.pick-one.on i {
+  background: var(--accent);
+}
+.modal.pick .row {
+  align-items: center;
+  justify-content: space-between;
+}
+@media (max-width: 760px) {
+  .starts.with-scene {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

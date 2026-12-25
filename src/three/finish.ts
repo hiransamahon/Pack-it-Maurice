@@ -1,6 +1,6 @@
 import * as THREE from 'three'
-import type { Finish, FoilStyle, Relief } from '../store'
-import { canvasTexture } from './textures'
+import type { Finish, FoilStyle, Look, Relief } from '../store'
+import { BOARD, canvasTexture } from './textures'
 
 /** How shiny the plain board is. Roughness and clear coat run 0–1. */
 const BOARD_FINISH: Record<Finish, { rough: number; coat: number; metal: number }> = {
@@ -58,6 +58,19 @@ function rainbow(w: number, h: number): CanvasGradient {
   const repeats = 3
   for (let i = 0; i <= colors.length * repeats; i++) g.addColorStop(i / (colors.length * repeats), colors[i % colors.length])
   return g
+}
+
+/** The unprinted side of the board. */
+export function insideMaterial(look: Look): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({
+    color: (look === 'kraft' ? BOARD.kraft : BOARD.white).inside,
+    side: THREE.BackSide,
+    roughness: 0.9,
+    // Where two layers touch back to back (such as a double handle), the printed side must win or they flicker.
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 4,
+  })
 }
 
 const pct = (v: number) => Math.round(v * 255)

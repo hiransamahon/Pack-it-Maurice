@@ -1,4 +1,5 @@
 import type { Placement } from '../artwork/placement'
+import type { Member } from '../scene/cast'
 import type { Params } from '../dieline/types'
 import type { FoilStyle, Finish, Lighting, Look, Relief } from '../store'
 import type { Aspect, Format } from '../video/store'
@@ -49,6 +50,8 @@ export interface Project {
   placement?: Placement | null
   /** Pixel size of the original picture, which may have been larger than the saved copy. */
   pixels?: [number, number] | null
+  /** Only for product family scenes: the packagings in it. */
+  members?: Member[]
 }
 
 export type FileSlot = keyof Project['files']
