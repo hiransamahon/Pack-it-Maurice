@@ -45,6 +45,29 @@ export function LengthField(props: {
   )
 }
 
+/** A whole number, such as a quantity. */
+export function NumberField(props: { label: string; value: number; min: number; max: number; unit?: string; help?: string; onChange: (n: number) => void }) {
+  const { label, value, min, max, unit, help, onChange } = props
+  const [text, setText] = useState(String(value))
+  useEffect(() => setText(String(value)), [value])
+  const commit = (raw: string) => {
+    const v = Math.round(parseFloat(raw.replace(/[\s,]/g, '')))
+    if (!isFinite(v)) return setText(String(value))
+    const n = Math.min(max, Math.max(min, v))
+    onChange(n)
+    setText(String(n))
+  }
+  return (
+    <label className="field" title={help}>
+      <span className="field-label">{label}</span>
+      <span className="field-input">
+        <input type="number" inputMode="numeric" step={1} value={text} onChange={(e) => setText(e.target.value)} onBlur={(e) => commit(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && commit(e.currentTarget.value)} />
+        {unit && <span className="unit">{unit}</span>}
+      </span>
+    </label>
+  )
+}
+
 /** An angle in degrees, from -180 to 180. */
 export function AngleField({ label, value, onChange }: { label: string; value: number; onChange: (degrees: number) => void }) {
   const [text, setText] = useState(String(value))

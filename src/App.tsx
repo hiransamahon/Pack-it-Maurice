@@ -9,6 +9,7 @@ import { goHome, startProject, startUp, useProjects } from './projects/store'
 import { ACCEPTED, loadArtwork } from './artwork/load'
 import { composeArtwork, fillShape, matchesBoard, sharpSide, type Placement } from './artwork/placement'
 import { PrintCheck } from './check/PrintCheck'
+import { SheetDialog } from './sheet/SheetDialog'
 import { buildSvg } from './export/svg'
 import { buildIllustratorScript } from './export/illustrator'
 import { buildPdf } from './export/pdf'
@@ -118,6 +119,7 @@ function Editor() {
   const docW = geom.doc.maxX - geom.doc.minX
   const docH = geom.doc.maxY - geom.doc.minY
   const inStudio = s.view === 'video'
+  const [planning, setPlanning] = useState(false)
   const aspect = useVideo((v) => v.aspect)
   const foldable = geom.dieline.mode === 'fold'
 
@@ -448,10 +450,18 @@ function Editor() {
             )}
           </Section>
           <PrintCheck geom={geom} step={5} />
+
+          <Section step={6} title="Sheet layout">
+            <p className="muted small">See how many copies fit on a printing sheet and how many sheets to order.</p>
+            <button className="btn wide" onClick={() => setPlanning(true)}>
+              Plan a printing sheet
+            </button>
+          </Section>
         </aside>
       )}
 
       <ExportDialog />
+      {planning && <SheetDialog geom={geom} name={name || template.name} onClose={() => setPlanning(false)} />}
     </div>
   )
 }

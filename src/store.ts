@@ -38,6 +38,18 @@ export function findTemplate(id: string, designs: SavedDesign[]): Template | nul
   return own ? designTemplate(own) : (TEMPLATES.find((t) => t.id === id) ?? null)
 }
 
+/** The last used printing sheet. A preference, so it is shared by all packagings. */
+export interface SheetPlan {
+  size: string
+  /** Only for the "your own size" sheet. */
+  w: number
+  h: number
+  margin: number
+  gap: number
+  quantity: number
+  spare: number
+}
+
 interface State {
   templateId: string
   params: Record<string, Params>
@@ -68,6 +80,7 @@ interface State {
   relief: Relief
   designs: SavedDesign[]
   idea: Idea
+  sheet: SheetPlan
   toast: { text: string; tone: 'ok' | 'warn' | 'error'; path?: string } | null
 
   setTemplate: (id: string) => void
@@ -108,6 +121,7 @@ export const useStore = create<State>()(
       foilMask: null,
       designs: [],
       idea: NO_IDEA,
+      sheet: { size: 'sra3', w: 600, h: 400, margin: 10, gap: 1, quantity: 100, spare: 5 },
       toast: null,
 
       setTemplate: (id) => {
@@ -180,6 +194,7 @@ export const useStore = create<State>()(
           relief: s.relief,
           designs: s.designs,
           idea: s.idea,
+          sheet: s.sheet,
         }) as State,
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<State>
