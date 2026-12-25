@@ -1,4 +1,6 @@
 import { Environment, Lightformer } from '@react-three/drei'
+import { useMemo } from 'react'
+import * as THREE from 'three'
 import type { Lighting } from '../store'
 
 interface Preset {
@@ -18,12 +20,50 @@ export const LIGHTING: Record<Lighting, Preset> = {
   golden: { name: 'Warm sunset', hint: 'Low golden light', ambient: 0.2, sun: { color: '#ffd9ae', intensity: 2.4, position: [-5, 3, 4], size: 0.14 }, ground: 0.5 },
 }
 
+/** Brightness of the room by height: straight down, near the floor, just below eye level, eye level, above it, high up, straight up. */
+const HEIGHTS = [-1, -0.6, -0.24, 0.02, 0.24, 0.66, 1]
+
+/**
+ * The room around the product. It is brightest at eye level and fades towards the floor and ceiling, like the
+ * curved backdrop of a photo studio. Foil and gloss need that: in an evenly lit room they look like flat paint.
+ */
+function Room({ tones, glow = '#ffffff' }: { tones: number[]; glow?: string }) {
+  const geometry = useMemo(() => {
+    const g = new THREE.SphereGeometry(40, 24, 64)
+    const y = g.attributes.position
+    const colour = new Float32Array(y.count * 3)
+    const [white, warm, c] = [new THREE.Color('#f3f6fa'), new THREE.Color(glow), new THREE.Color()]
+    for (let i = 0; i < y.count; i++) {
+      const h = y.getY(i) / 40
+      const k = Math.min(HEIGHTS.length - 2, Math.max(0, HEIGHTS.findIndex((v) => v > h) - 1))
+      const t = Math.min(1, Math.max(0, (h - HEIGHTS[k]) / (HEIGHTS[k + 1] - HEIGHTS[k])))
+      const s = t * t * (3 - 2 * t)
+      c.copy(white).lerp(warm, Math.exp(-((h * 3) ** 2))).multiplyScalar(tones[k] + (tones[k + 1] - tones[k]) * s)
+      c.toArray(colour, i * 3)
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(colour, 3))
+    return g
+  }, [tones, glow])
+  return (
+    <mesh geometry={geometry}>
+      <meshBasicMaterial vertexColors side={THREE.BackSide} toneMapped={false} />
+    </mesh>
+  )
+}
+
+const ROOMS = {
+  studio: [0.2, 0.5, 0.98, 1.32, 1.02, 0.58, 0.46],
+  soft: [0.16, 0.34, 0.6, 0.78, 0.7, 0.42, 0.36],
+  dramatic: [0.025, 0.04, 0.09, 0.3, 0.16, 0.07, 0.05],
+  golden: [0.18, 0.34, 0.72, 1.15, 0.68, 0.32, 0.26],
+}
+
 /** What shiny surfaces reflect. Keyed by preset because the reflections are only drawn once. */
 function Reflections({ preset }: { preset: Lighting }) {
   if (preset === 'soft')
     return (
       <Environment key="soft" resolution={256} frames={1}>
-        <color attach="background" args={['#8f979f']} />
+        <Room tones={ROOMS.soft} />
         <Lightformer intensity={1.8} position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[14, 14, 1]} />
         <Lightformer intensity={1.3} position={[0, 2, 7]} scale={[14, 7, 1]} />
         <Lightformer intensity={1.1} position={[-7, 2, 0]} rotation-y={Math.PI / 2} scale={[14, 6, 1]} />
@@ -32,7 +72,7 @@ function Reflections({ preset }: { preset: Lighting }) {
   if (preset === 'dramatic')
     return (
       <Environment key="dramatic" resolution={256} frames={1}>
-        <color attach="background" args={['#4d5257']} />
+        <Room tones={ROOMS.dramatic} />
         <Lightformer intensity={5} position={[6, 2, 0.5]} rotation-y={-Math.PI / 2} scale={[3, 7, 1]} />
         <Lightformer intensity={1} position={[-6, 3, -2]} rotation-y={Math.PI / 2} scale={[1.2, 7, 1]} />
         <Lightformer intensity={1.1} position={[0, 6, -4]} scale={[8, 1.5, 1]} />
@@ -42,7 +82,7 @@ function Reflections({ preset }: { preset: Lighting }) {
   if (preset === 'golden')
     return (
       <Environment key="golden" resolution={256} frames={1}>
-        <color attach="background" args={['#a8998c']} />
+        <Room tones={ROOMS.golden} glow="#ffc994" />
         <Lightformer color="#ffcf9e" intensity={2.6} position={[-6, 2, 2]} rotation-y={Math.PI / 2} scale={[8, 5, 1]} />
         <Lightformer color="#ffd9b0" intensity={1.4} position={[0, 2, 7]} scale={[9, 4, 1]} />
         <Lightformer color="#9db9ff" intensity={1.1} position={[6, 3, -1]} rotation-y={-Math.PI / 2} scale={[8, 4, 1]} />
@@ -51,8 +91,7 @@ function Reflections({ preset }: { preset: Lighting }) {
     )
   return (
     <Environment key="studio" resolution={256} frames={1}>
-      {/* The room itself. Without it, foil and metal reflect pure black between the lamps. */}
-      <color attach="background" args={['#b9bec3']} />
+      <Room tones={ROOMS.studio} />
       <Lightformer intensity={2.2} position={[0, 5, -6]} scale={[10, 6, 1]} />
       <Lightformer intensity={1.2} rotation-y={Math.PI / 2} position={[-6, 2, 0]} scale={[12, 3, 1]} />
       <Lightformer intensity={1.2} rotation-y={-Math.PI / 2} position={[6, 2, 0]} scale={[12, 3, 1]} />
