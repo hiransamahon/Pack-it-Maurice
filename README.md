@@ -2,6 +2,10 @@
 
 A free app for designing packaging: generate dielines, design them in Illustrator, preview the result in 3D, and make product videos.
 
+[![Preview: a "Subscribe to unlock it" pop-up is cut along a box template and folded into a box, which then goes through the app's sizes, layers, foil, sketches and product scenes.](docs/preview.webp)](docs/demo.mp4)
+
+**[Watch the full demo](docs/demo.mp4)** (1 minute, with sound)
+
 **Use it at [pack-it-maurice.vercel.app](https://pack-it-maurice.vercel.app).** Press *Install app* there to give it its own icon and use it without internet. It is also available as a Windows app under [Releases](https://github.com/hiransamahon/Pack-it-Maurice/releases/latest).
 
 Everything you make is saved by itself on the home screen, with its artwork, finishes and video. It is kept in the browser on your own device and is never uploaded, so clearing the browser's site data deletes it.
