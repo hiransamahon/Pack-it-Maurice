@@ -11,7 +11,7 @@ import { useCast } from '../scene/cast'
 import { Family } from '../scene/Family'
 import type { BuiltModel } from './foldModel'
 import { productModel } from './product'
-import { fitDistance, moveControls, S, viewerApi, type Controls } from './camera'
+import { fitDistance, snugDistance, moveControls, S, viewerApi, type Controls } from './camera'
 import { insideMaterial, outsideMaterial } from './finish'
 import { Lights, LIGHTING } from './Lights'
 import { BOARD, placeholderCanvas } from './textures'
@@ -98,12 +98,19 @@ const LABEL_DIR = new THREE.Vector3(0.12, 0.2, 1).normalize()
 function framing(camera: THREE.PerspectiveCamera, dir: THREE.Vector3) {
   const obj = viewerApi.built?.object
   if (!obj) return null
-  const sphere = new THREE.Box3().setFromObject(obj, true).getBoundingSphere(new THREE.Sphere())
-  let dist = fitDistance(sphere.radius, camera.fov, camera.aspect)
+  const box = new THREE.Box3().setFromObject(obj, true)
   const { view, scene } = useStore.getState()
-  // A group is wider than it is tall, so it can come closer than its size suggests.
-  if (scene && view !== 'video') dist *= 0.84
-  else if (view !== 'video') {
+  if (scene && view !== 'video') {
+    // Leaves room below for the turning ring and the hint.
+    const target = box.getCenter(new THREE.Vector3())
+    const up = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
+    const dist = snugDistance(box, target, dir, up * camera.aspect * 0.8, up * 0.72)
+    target.y -= (box.max.y - box.min.y) * 0.04
+    return { target, position: target.clone().addScaledVector(dir, dist) }
+  }
+  const sphere = box.getBoundingSphere(new THREE.Sphere())
+  let dist = fitDistance(sphere.radius, camera.fov, camera.aspect)
+  if (view !== 'video') {
     // Sit a little higher and further back, clear of the fold slider at the bottom.
     dist *= 1.12
     sphere.center.y -= sphere.radius * 0.12

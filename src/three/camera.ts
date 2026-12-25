@@ -33,6 +33,23 @@ export function fitDistance(radius: number, fov: number, aspect: number) {
   return (radius / Math.sin(Math.min(vHalf, hHalf))) * 1.08
 }
 
+/**
+ * The closest distance from which a whole box can be seen. `across` and `up` are the slopes of the view's edges,
+ * so this fits wide and tall groups equally well.
+ */
+export function snugDistance(box: THREE.Box3, target: THREE.Vector3, dir: THREE.Vector3, across: number, up: number): number {
+  const right = new THREE.Vector3(0, 1, 0).cross(dir).normalize()
+  const above = dir.clone().cross(right)
+  let far = 0
+  for (const x of [box.min.x, box.max.x])
+    for (const y of [box.min.y, box.max.y])
+      for (const z of [box.min.z, box.max.z]) {
+        const p = new THREE.Vector3(x, y, z).sub(target)
+        far = Math.max(far, Math.max(Math.abs(p.dot(right)) / across, Math.abs(p.dot(above)) / up) + p.dot(dir))
+      }
+  return far
+}
+
 function withoutHelpers(draw: () => void) {
   const { helpers } = viewerApi
   if (helpers) helpers.visible = false
@@ -72,7 +89,15 @@ export async function takePicture(width = 480, height = 360): Promise<Blob | nul
   // Everything happens within one frame, so the camera is never seen to jump.
   gl.setPixelRatio(Math.min(2, (height * 1.5) / Math.min(size.width, size.height)))
   built.setFold(1)
-  if (placeCamera(cam, { az: useStore.getState().scene ? 0.27 : useStore.getState().templateId === 'wrap-label' ? 0.12 : 0.574, polar: 1.27, zoom: useStore.getState().scene ? 0.78 : 1, target: [0, 0, 0], fold: 1 })) {
+  if (placeCamera(cam, { az: useStore.getState().scene ? 0.27 : useStore.getState().templateId === 'wrap-label' ? 0.12 : 0.574, polar: 1.27, zoom: 1, target: [0, 0, 0], fold: 1 })) {
+    if (useStore.getState().scene) {
+      const box = new THREE.Box3().setFromObject(built.object, true)
+      const target = box.getCenter(new THREE.Vector3())
+      const dir = cam.position.clone().sub(target).normalize()
+      const edge = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * Math.min(1, cam.aspect)
+      cam.position.copy(target).addScaledVector(dir, snugDistance(box, target, dir, Math.min(edge * Math.max(1, cam.aspect), (edge * width) / height) * 0.86, edge * 0.86))
+      cam.lookAt(target)
+    }
     withoutHelpers(() => gl.render(scene, cam))
     // The product fills the middle of the view, whatever the view's shape.
     const { width: w, height: h } = gl.domElement
