@@ -25,8 +25,11 @@ https://github.com/user-attachments/assets/5e204876-4584-4049-b8c3-8d33f041796c
    - **Illustrator script (.jsx)**: in Illustrator use *File › Scripts › Other Script…*. It builds a CMYK document with locked layers (Cut, Fold, Bleed, Safe zone, Glue, Panel names) and the *CutContour* / *Crease* spot colours that printers expect. Design on the **Artwork** layer.
    - **PDF** or **SVG**: the same lines, 1:1 in millimetres.
 3. **Add your artwork**: hide the dieline layers, export from Illustrator as PDF or PNG **using the same artboard**, then drop the file into the app. Any other picture works too: press **Unlock artwork** to move, resize and turn it with handles (on a tablet, pinch and twist). *Save PDF with artwork* gives the result at real size.
-4. **Preview in 3D**: rotate around the product, play the fold animation, change the finish (matte, satin, gloss, metallic), lighting and background, and save a high-resolution PNG.
-5. **Foil and embossing** (optional): draw the special areas in solid black on the **Foil or spot finish** layer, export that layer on its own with the same artboard, and drop it into *Foil and embossing*. Choose gold, silver, rose gold, copper, holographic or spot gloss, and flat, embossed or debossed.
+4. **Preview in 3D**: rotate around the product, play the fold animation, change the finish (matte, satin, gloss, metallic), lighting and background, and save a high-resolution PNG. Folds are rounded, the board has its real thickness, and shadows are soft.
+   - **Paper texture**: smooth, uncoated, cotton, linen, rough kraft or corrugated, as deep as you like. *My own texture* takes a black and white bump map.
+5. **Shine, foil and embossing** (optional): press *Foil*, *Spot gloss*, *Emboss* or *Deboss*, then tap the colour of your artwork that should get it. Up to six effects can be combined, for example a raised gold logo with glossy lettering on a matte box.
+   - Instead of a colour, an effect can use a separate layer: draw the areas in solid black on the **Foil or spot finish** layer and export that layer on its own with the same artboard.
+   - **Stickers and labels** lie on top of the finished box: matte or glossy paper, clear film, kraft or foil, in any shape. They aren't printed with the box, so its PDF leaves them out.
 6. **Make a video** (*Video* tab):
    - **Record my own move**: turn the product with the mouse; the movement is steadied and added to the timeline.
    - **Add this view**: place the camera, add the view, repeat. The video glides from one to the next.
@@ -54,7 +57,8 @@ npm run dist:portable  # builds a single no-install .exe into release/
 - `build/sw.js`: lets the web version open without internet. `vite.config.ts` fills in the file list for every build.
 - `src/check/`: the print check (`analyse.ts`). `src/sheet/`: nesting (`nest.ts`) and the printer's files. `src/scene/`: product family scenes.
 - `src/export/`: SVG, PDF and Illustrator (.jsx) exporters.
-- `src/three/`: 3D preview (three.js via react-three-fiber), lighting presets (`Lights.tsx`) and board, foil and embossing materials (`finish.ts`).
+- `src/three/`: 3D preview (three.js via react-three-fiber). `foldModel.ts` moves the panels and `board.ts` draws the board round them, with rounded folds. `bake.ts` stores soft shadows and shading on the flat dieline. `layers.ts` lays foil, varnish, relief and stickers over the print, `paper.ts` makes the paper textures, and `finish.ts` turns it all into materials.
+- `src/surface/`: what effects, stickers and papers there are, and picking colours from the artwork.
 - `src/video/`: video studio. `timeline.ts` holds the camera maths, `presets.ts` the ready-made moves, `render.ts` draws every frame offline and encodes it with mediabunny (WebCodecs).
 - `build/icon.svg`: source of the app icon (`build/icon.png` and `public/icon.png` are rendered from it at 512 px).
 - `electron/`: desktop app shell (window, Save dialogs).
