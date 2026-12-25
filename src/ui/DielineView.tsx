@@ -25,6 +25,7 @@ function DielineView({ geom }: { geom: DielineGeometry }) {
   const artwork = useStore((s) => s.artwork)
   const placement = useStore((s) => s.placement)
   const unlocked = useStore((s) => s.unlocked) && artwork !== null
+  const marks = useStore((s) => s.marks)
   const showArt = useStore((s) => s.showArtworkOn2D)
   const set = useStore((s) => s.set)
   const [view, setView] = useState({ x: 0, y: 0, k: 1 })
@@ -32,7 +33,7 @@ function DielineView({ geom }: { geom: DielineGeometry }) {
   const fingers = useRef(new Map<number, Pt>())
   const canvas = useRef<HTMLDivElement>(null)
 
-  const svg = useMemo(() => buildSvg(geom, { forExport: false, hidden }), [geom, hidden])
+  const svg = useMemo(() => buildSvg(geom, { forExport: false, hidden, marks }), [geom, hidden, marks])
   const { doc } = geom
   const { w: W, h: H } = boardSize(doc)
   const frame = `${doc.minX} ${doc.minY} ${W} ${H}`

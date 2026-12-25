@@ -8,6 +8,7 @@ import { Home, ProjectName } from './projects/Home'
 import { goHome, startProject, startUp, useProjects } from './projects/store'
 import { ACCEPTED, loadArtwork } from './artwork/load'
 import { composeArtwork, fillShape, matchesBoard, sharpSide, type Placement } from './artwork/placement'
+import { PrintCheck } from './check/PrintCheck'
 import { buildSvg } from './export/svg'
 import { buildIllustratorScript } from './export/illustrator'
 import { buildPdf } from './export/pdf'
@@ -446,6 +447,7 @@ function Editor() {
               </>
             )}
           </Section>
+          <PrintCheck geom={geom} step={5} />
         </aside>
       )}
 

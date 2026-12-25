@@ -4,6 +4,7 @@ import { TEMPLATES, defaultParams } from './dieline/templates'
 import type { Params } from './dieline/types'
 import type { LoadedArtwork } from './artwork/load'
 import type { Placement } from './artwork/placement'
+import type { Mark } from './check/analyse'
 import { designTemplate, type SavedDesign } from './design/build'
 import type { Template } from './dieline/types'
 
@@ -59,6 +60,8 @@ interface State {
   unlocked: boolean
   /** A handle is being dragged right now. */
   adjusting: boolean
+  /** Spots the print check wants to point out on the dieline. */
+  marks: Mark[]
   /** Artwork whose dark areas get foil, spot gloss or embossing. */
   foilMask: LoadedArtwork | null
   foilStyle: FoilStyle
@@ -101,6 +104,7 @@ export const useStore = create<State>()(
       placement: null,
       unlocked: false,
       adjusting: false,
+      marks: [],
       foilMask: null,
       designs: [],
       idea: NO_IDEA,
@@ -110,7 +114,7 @@ export const useStore = create<State>()(
         if (id === get().templateId) return
         release(get().artwork, null)
         release(get().foilMask, null)
-        set({ templateId: id, artwork: null, placement: null, unlocked: false, foilMask: null, fold: 1, playing: false })
+        set({ templateId: id, artwork: null, placement: null, unlocked: false, marks: [], foilMask: null, fold: 1, playing: false })
       },
       setParam: (key, value) =>
         set((s) => ({ params: { ...s.params, [s.templateId]: { ...s.params[s.templateId], [key]: value } } })),
@@ -138,7 +142,7 @@ export const useStore = create<State>()(
       toggleLayer: (k) => set((s) => ({ hiddenLayers: { ...s.hiddenLayers, [k]: !s.hiddenLayers[k] } })),
       setArtwork: (a, placement = null) => {
         release(get().artwork, a)
-        set({ artwork: a, placement: a ? placement : null, unlocked: false, adjusting: false })
+        set({ artwork: a, placement: a ? placement : null, unlocked: false, adjusting: false, marks: [] })
       },
       setFoilMask: (a) => {
         release(get().foilMask, a)

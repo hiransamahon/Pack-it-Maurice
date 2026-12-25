@@ -1,3 +1,4 @@
+import type { Mark } from '../check/analyse'
 import type { DielineGeometry } from '../dieline/geometry'
 import type { Pt } from '../dieline/types'
 
@@ -23,6 +24,8 @@ export interface SvgOptions {
   /** true = file for Illustrator (real mm sizes). false = on-screen preview. */
   forExport: boolean
   title?: string
+  /** Spots to point out, from the print check. Only for the screen. */
+  marks?: Mark[]
   hidden?: Partial<Record<'cut' | 'fold' | 'bleed' | 'safe' | 'glue' | 'labels' | 'guides', boolean>>
 }
 
@@ -84,6 +87,14 @@ export function buildSvg(geom: DielineGeometry, opts: SvgOptions): string {
     ? `<text x="${r(doc.minX + 3)}" y="${r(doc.minY + 5)}" font-size="3" fill="${LINE.text.color}" font-family="Arial, sans-serif">${esc(opts.title)}</text>`
     : ''
 
+  const marks = (opts.marks ?? [])
+    .map((m) =>
+      m.kind === 'line'
+        ? `<path d="${pathD(m.pts, false)}" fill="none" stroke="#fff" stroke-opacity="0.85" ${sw(0.1, 10)} stroke-linecap="round" stroke-linejoin="round"/><path d="${pathD(m.pts, false)}" fill="none" stroke="#e02424" ${sw(0.1, 6)} stroke-linecap="round" stroke-linejoin="round"/>`
+        : `<path d="${pathD(m.pts, true)}" fill="#e02424" fill-opacity="0.2" stroke="#e02424" ${sw(0.1, 2.5)} stroke-linejoin="round"/>`,
+    )
+    .join('')
+
   const size = opts.forExport ? `width="${r(W)}mm" height="${r(H)}mm"` : `width="100%" height="100%"`
 
   return (
@@ -98,6 +109,7 @@ export function buildSvg(geom: DielineGeometry, opts: SvgOptions): string {
     layer('Cut', 'Cut', cuts, hid.cut) +
     layer('Panel_names', 'Panel names', labels, hid.labels) +
     layer('Info', 'Info', info) +
+    marks +
     `</svg>`
   )
 }

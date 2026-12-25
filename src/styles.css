@@ -1406,3 +1406,82 @@ input[type='range'] {
 .print-pdf {
   margin-top: 8px;
 }
+
+/* ---------- print check ---------- */
+.findings {
+  display: grid;
+  gap: 4px;
+}
+.findings.busy {
+  opacity: 0.55;
+}
+.verdict {
+  margin-bottom: 6px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.verdict.fine {
+  background: #e4f6ea;
+  color: #14532d;
+}
+.verdict.warn {
+  background: #fff6e2;
+  color: #5b3d06;
+}
+.verdict.bad {
+  background: #fdeaea;
+  color: #7d1d1d;
+}
+.finding {
+  display: grid;
+  grid-template-columns: 10px 1fr;
+  gap: 10px;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: left;
+  color: var(--ink-2);
+}
+button.finding:hover {
+  background: var(--bg);
+}
+.finding.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.finding b {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.finding em {
+  display: block;
+  margin-top: 2px;
+  font-style: normal;
+  font-weight: 600;
+  color: var(--accent-2);
+}
+.light {
+  width: 10px;
+  height: 10px;
+  margin-top: 4px;
+  border-radius: 50%;
+}
+.light.good {
+  background: #22a35a;
+}
+.light.note {
+  background: #7fa6c9;
+}
+.light.warn {
+  background: #efa51d;
+}
+.light.bad {
+  background: #e02424;
+}
