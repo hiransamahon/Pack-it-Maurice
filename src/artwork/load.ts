@@ -1,5 +1,6 @@
 import * as pdfjs from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import { readPdfInfo, type PdfInfo } from './pdfInfo'
 import { decodePng, pngSize } from './png'
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
@@ -18,7 +19,17 @@ export interface LoadedArtwork {
   source: Blob
   width: number
   height: number
+  /** Size of the original picture, which can be larger than the canvas. Null for PDFs. */
+  pixels: [number, number] | null
+  /** Text, pictures and page size of a PDF. */
+  pdf: PdfInfo | null
+  /** False when parts are see-through, so the board shows. */
+  opaque: boolean
 }
+
+/** Original pixel sizes of the pictures opened below, noted along the way. */
+const fullSize = new WeakMap<HTMLCanvasElement, [number, number]>()
+const noteSize = (c: HTMLCanvasElement, w: number, h: number) => (fullSize.set(c, [w, h]), c)
 
 function fitCanvas(w: number, h: number) {
   const s = Math.min(1, MAX_SIDE / Math.max(w, h))
@@ -76,7 +87,7 @@ async function withImageTag(blob: Blob, strict: boolean): Promise<HTMLCanvasElem
     const ctx = c.getContext('2d')!
     ctx.drawImage(img, 0, 0, c.width, c.height)
     if (!strict && blob.type === 'image/jpeg' && ctx.getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3] === 0) throw new Error('not enough memory')
-    return c
+    return noteSize(c, img.naturalWidth * svg, img.naturalHeight * svg)
   } finally {
     URL.revokeObjectURL(url)
   }
@@ -84,7 +95,7 @@ async function withImageTag(blob: Blob, strict: boolean): Promise<HTMLCanvasElem
 
 async function withBitmap(blob: Blob): Promise<HTMLCanvasElement> {
   const bmp = await createImageBitmap(blob)
-  const c = fitCanvas(bmp.width, bmp.height)
+  const c = noteSize(fitCanvas(bmp.width, bmp.height), bmp.width, bmp.height)
   c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height)
   bmp.close()
   return c
@@ -97,9 +108,9 @@ async function fromImage(bytes: Uint8Array, kind: Kind): Promise<HTMLCanvasEleme
   const ways: (() => Promise<HTMLCanvasElement>)[] = kind === 'svg' ? [() => withImageTag(blob, false)] : [() => withImageTag(blob, true), () => withBitmap(blob)]
   if (kind === 'png') {
     const [w, h] = pngSize(bytes)
-    const own = () => decodePng(bytes, MAX_SIDE)
+    const own = async (side = MAX_SIDE) => noteSize(await decodePng(bytes, side), w, h)
     if (w * h > HUGE) ways.unshift(own)
-    else ways.push(own, () => decodePng(bytes, 2048))
+    else ways.push(own, () => own(2048))
   }
   if (kind === 'jpg') ways.push(() => withImageTag(blob, false))
   let last: unknown
@@ -113,7 +124,7 @@ async function fromImage(bytes: Uint8Array, kind: Kind): Promise<HTMLCanvasEleme
   throw last
 }
 
-async function fromPdf(data: Uint8Array): Promise<HTMLCanvasElement> {
+async function fromPdf(data: Uint8Array): Promise<{ canvas: HTMLCanvasElement; info: PdfInfo | null }> {
   const pdf = await pdfjs.getDocument({ data }).promise
   const page = await pdf.getPage(1)
   const base = page.getViewport({ scale: 1 })
@@ -126,8 +137,21 @@ async function fromPdf(data: Uint8Array): Promise<HTMLCanvasElement> {
   ctx.fillStyle = '#ffffff'
   ctx.fillRect(0, 0, c.width, c.height)
   await page.render({ canvas: c, canvasContext: ctx, viewport }).promise
+  // The print check can do without this, so a PDF it can't make sense of still opens.
+  const info = await readPdfInfo(page).catch(() => null)
   await pdf.cleanup()
-  return c
+  return { canvas: c, info }
+}
+
+/** Looks for see-through parts on a small copy. */
+function isOpaque(art: HTMLCanvasElement): boolean {
+  const c = document.createElement('canvas')
+  c.width = c.height = 96
+  const ctx = c.getContext('2d', { willReadFrequently: true })!
+  ctx.drawImage(art, 0, 0, 96, 96)
+  const d = ctx.getImageData(0, 0, 96, 96).data
+  for (let i = 3; i < d.length; i += 4) if (d[i] < 250) return false
+  return true
 }
 
 export const ACCEPTED = '.png,.jpg,.jpeg,.webp,.svg,.pdf,.ai'
@@ -154,14 +178,27 @@ export async function loadArtwork(file: File): Promise<LoadedArtwork> {
   if (kind === 'unknown') throw new Error(`${name} doesn't look like a picture or PDF. Try exporting it again as PNG or PDF.`)
 
   let canvas: HTMLCanvasElement
+  let pdf: PdfInfo | null = null
   try {
-    canvas = kind === 'pdf' ? await fromPdf(bytes) : await fromImage(bytes, kind)
+    if (kind === 'pdf') ({ canvas, info: pdf } = await fromPdf(bytes))
+    else canvas = await fromImage(bytes, kind)
   } catch (err) {
     const why = err instanceof Error && err.message ? ` (${err.message})` : ''
     throw new Error(`${name} could not be opened${why}. It may be damaged or too big for this device. Try exporting it again, at 300 ppi or less.`)
   }
   const blob = await toPng(canvas)
   if (!blob) throw new Error(`This device ran out of memory opening ${name}. Close other tabs, or export it smaller.`)
-  const source = original.size <= blob.size ? original : blob
-  return { name: file.name, canvas, url: URL.createObjectURL(blob), source, width: canvas.width, height: canvas.height }
+  // PDFs are kept as they are if at all reasonable, because their text and pictures can then be checked again later.
+  const source = original.size <= blob.size || (kind === 'pdf' && original.size < 40e6) ? original : blob
+  return {
+    name: file.name,
+    canvas,
+    url: URL.createObjectURL(blob),
+    source,
+    width: canvas.width,
+    height: canvas.height,
+    pixels: kind === 'pdf' ? null : (fullSize.get(canvas) ?? [canvas.width, canvas.height]),
+    pdf,
+    opaque: kind === 'pdf' || kind === 'jpg' || isOpaque(canvas),
+  }
 }

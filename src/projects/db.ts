@@ -1,3 +1,4 @@
+import type { Placement } from '../artwork/placement'
 import type { Params } from '../dieline/types'
 import type { FoilStyle, Finish, Lighting, Look, Relief } from '../store'
 import type { Aspect, Format } from '../video/store'
@@ -44,6 +45,10 @@ export interface Project {
   thumbVersion?: number
   /** File names of the artwork and foil layer, if there are any. */
   files: { artwork: string | null; foil: string | null }
+  /** Where the artwork lies on the dieline. Missing or null means it covers the artboard. */
+  placement?: Placement | null
+  /** Pixel size of the original picture, which may have been larger than the saved copy. */
+  pixels?: [number, number] | null
 }
 
 export type FileSlot = keyof Project['files']

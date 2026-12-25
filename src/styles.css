@@ -483,11 +483,15 @@ select {
 }
 
 .dieline-view {
+  position: relative;
+  user-select: none;
+  -webkit-user-select: none;
   display: flex;
   flex-direction: column;
   height: 100%;
 }
 .dieline-canvas {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -504,7 +508,18 @@ select {
   padding: 24px;
   transform-origin: center;
 }
-.dieline-sheet svg {
+.dieline-sheet {
+  position: relative;
+}
+.dieline-sheet > svg,
+.dieline-sheet .lines {
+  position: absolute;
+  inset: 24px;
+  width: calc(100% - 48px);
+  height: calc(100% - 48px);
+  overflow: visible;
+}
+.dieline-sheet .lines svg {
   display: block;
   width: 100%;
   height: 100%;
@@ -1295,4 +1310,99 @@ input[type='range'] {
 }
 .card .about span::first-letter {
   text-transform: uppercase;
+}
+
+/* ---------- placing the artwork ---------- */
+.lock {
+  margin-right: 7px;
+  vertical-align: -2px;
+}
+.pair .unit {
+  padding-left: 0;
+}
+.field.angle input[type='range'] {
+  width: 100%;
+  margin: 0;
+}
+.unlock {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+.handles {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  touch-action: none;
+  pointer-events: none;
+}
+.handles.held,
+.handles .body,
+.handles g {
+  pointer-events: all;
+}
+.handles .body {
+  fill: transparent;
+  stroke: var(--accent);
+  stroke-width: 2;
+  cursor: move;
+}
+.handles line {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.handles .reach {
+  fill: transparent;
+}
+.handles .grip {
+  fill: #fff;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+.handles g:hover .grip {
+  fill: var(--accent-soft);
+}
+.handles .turn {
+  fill: var(--accent);
+}
+.handles g:hover .turn {
+  fill: var(--accent-2);
+}
+.handles .arrow {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.placing {
+  margin-top: 12px;
+}
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+.field.angle {
+  display: grid;
+  grid-template-columns: 86px minmax(0, 1fr);
+  align-items: center;
+  gap: 5px 12px;
+}
+.field.angle .field-label {
+  grid-column: 1 / -1;
+}
+.quick {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.quick .btn {
+  padding: 6px 2px;
+}
+.print-pdf {
+  margin-top: 8px;
 }

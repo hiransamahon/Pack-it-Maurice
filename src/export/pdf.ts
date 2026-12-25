@@ -5,8 +5,11 @@ import { FOLD_DASH, LINE, SAFE_DASH } from './svg'
 
 const PT = 25.4 / 72 // 1 pt in mm
 
-/** Vector PDF at 1:1 scale in mm with CMYK line colours. */
-export function buildPdf(geom: DielineGeometry, title: string): ArrayBuffer {
+/**
+ * Vector PDF at 1:1 scale in mm with CMYK line colours.
+ * `art` is a picture of the whole artboard, placed underneath and trimmed to the bleed line.
+ */
+export function buildPdf(geom: DielineGeometry, title: string, art?: HTMLCanvasElement): ArrayBuffer {
   const { doc: b } = geom
   const W = b.maxX - b.minX
   const H = b.maxY - b.minY
@@ -26,8 +29,21 @@ export function buildPdf(geom: DielineGeometry, title: string): ArrayBuffer {
   const cmyk = (c: readonly number[]) => c.map((v) => v / 100) as [number, number, number, number]
   const draw = (c: readonly number[]) => pdf.setDrawColor(...cmyk(c))
 
+  if (art) {
+    pdf.saveGraphicsState()
+    for (const ring of geom.bleed) {
+      ring.forEach((p, i) => (i ? pdf.lineTo(X(p), Y(p)) : pdf.moveTo(X(p), Y(p))))
+      pdf.close()
+    }
+    pdf.clip()
+    pdf.discardPath()
+    pdf.addImage(art.toDataURL('image/jpeg', 0.93), 'JPEG', 0, 0, W, H)
+    pdf.restoreGraphicsState()
+  }
+
+  // With artwork, grey glue areas and names would only be in the way.
   pdf.setFillColor(...cmyk([0, 0, 0, 15]))
-  geom.glue.forEach(fill)
+  if (!art) geom.glue.forEach(fill)
 
   pdf.setLineDashPattern([], 0)
   pdf.setLineWidth(0.3 * PT)
@@ -52,7 +68,7 @@ export function buildPdf(geom: DielineGeometry, title: string): ArrayBuffer {
   geom.cuts.forEach((p) => stroke(p, false))
 
   pdf.setTextColor(...cmyk(LINE.text.cmyk))
-  for (const l of geom.labels) {
+  for (const l of art ? [] : geom.labels) {
     pdf.setFontSize(l.size / PT)
     pdf.text(l.text, X(l.at), Y(l.at), { align: 'center', angle: -l.rotate })
   }

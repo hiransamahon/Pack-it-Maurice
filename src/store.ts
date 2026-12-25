@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware'
 import { TEMPLATES, defaultParams } from './dieline/templates'
 import type { Params } from './dieline/types'
 import type { LoadedArtwork } from './artwork/load'
+import type { Placement } from './artwork/placement'
 import { designTemplate, type SavedDesign } from './design/build'
 import type { Template } from './dieline/types'
 
@@ -52,6 +53,12 @@ interface State {
   hiddenLayers: Partial<Record<LayerKey, boolean>>
   showArtworkOn2D: boolean
   artwork: LoadedArtwork | null
+  /** Where the artwork lies on the dieline. Null means it covers the artboard exactly. */
+  placement: Placement | null
+  /** The artwork's handles are showing. */
+  unlocked: boolean
+  /** A handle is being dragged right now. */
+  adjusting: boolean
   /** Artwork whose dark areas get foil, spot gloss or embossing. */
   foilMask: LoadedArtwork | null
   foilStyle: FoilStyle
@@ -69,7 +76,7 @@ interface State {
   addDesign: (source: string) => string
   removeDesign: (id: string) => void
   setIdea: (patch: Partial<Idea>) => void
-  setArtwork: (a: LoadedArtwork | null) => void
+  setArtwork: (a: LoadedArtwork | null, placement?: Placement | null) => void
   setFoilMask: (a: LoadedArtwork | null) => void
   notify: (text: string, tone?: 'ok' | 'warn' | 'error', path?: string) => void
 }
@@ -91,6 +98,9 @@ export const useStore = create<State>()(
       hiddenLayers: {},
       showArtworkOn2D: true,
       artwork: null,
+      placement: null,
+      unlocked: false,
+      adjusting: false,
       foilMask: null,
       designs: [],
       idea: NO_IDEA,
@@ -100,7 +110,7 @@ export const useStore = create<State>()(
         if (id === get().templateId) return
         release(get().artwork, null)
         release(get().foilMask, null)
-        set({ templateId: id, artwork: null, foilMask: null, fold: 1, playing: false })
+        set({ templateId: id, artwork: null, placement: null, unlocked: false, foilMask: null, fold: 1, playing: false })
       },
       setParam: (key, value) =>
         set((s) => ({ params: { ...s.params, [s.templateId]: { ...s.params[s.templateId], [key]: value } } })),
@@ -126,9 +136,9 @@ export const useStore = create<State>()(
       },
       setIdea: (patch) => set((s) => ({ idea: { ...s.idea, ...patch } })),
       toggleLayer: (k) => set((s) => ({ hiddenLayers: { ...s.hiddenLayers, [k]: !s.hiddenLayers[k] } })),
-      setArtwork: (a) => {
+      setArtwork: (a, placement = null) => {
         release(get().artwork, a)
-        set({ artwork: a })
+        set({ artwork: a, placement: a ? placement : null, unlocked: false, adjusting: false })
       },
       setFoilMask: (a) => {
         release(get().foilMask, a)

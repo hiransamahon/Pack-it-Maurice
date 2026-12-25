@@ -1,7 +1,8 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { ContactShadows, OrbitControls } from '@react-three/drei'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
+import { composeArtwork, sharpSide, type Placement } from '../artwork/placement'
 import type { DielineGeometry } from '../dieline/geometry'
 import { isDark, useStore } from '../store'
 import { usePlay } from '../video/store'
@@ -15,6 +16,24 @@ import { outsideMaterial } from './finish'
 import { Lights, LIGHTING } from './Lights'
 import { BOARD, placeholderCanvas } from './textures'
 
+/** The placement, but at most a few times a second while a handle is dragged, so the 3D view keeps up. */
+function usePlacement(): { placement: Placement | null; rough: boolean } {
+  const placement = useStore((s) => s.placement)
+  const adjusting = useStore((s) => s.adjusting)
+  const [shown, setShown] = useState({ placement, rough: false })
+  const last = useRef(0)
+  useEffect(() => {
+    if (!adjusting) return setShown((now) => (now.placement === placement && !now.rough ? now : { placement, rough: false }))
+    const wait = Math.max(0, last.current + 140 - performance.now())
+    const timer = setTimeout(() => {
+      last.current = performance.now()
+      setShown((now) => (now.placement === placement ? now : { placement, rough: true }))
+    }, wait)
+    return () => clearTimeout(timer)
+  }, [placement, adjusting])
+  return shown
+}
+
 function useMaterials(geom: DielineGeometry) {
   const look = useStore((s) => s.look)
   const finish = useStore((s) => s.finish)
@@ -24,10 +43,24 @@ function useMaterials(geom: DielineGeometry) {
   const relief = useStore((s) => s.relief)
   const gl = useThree((s) => s.gl)
 
-  const base = useMemo(() => artwork?.canvas ?? placeholderCanvas(geom, look), [artwork, geom, look])
+  const { placement, rough } = usePlacement()
+
+  const base = useMemo(() => {
+    if (!artwork) return placeholderCanvas(geom, look)
+    if (!placement && artwork.opaque) return artwork.canvas
+    // Wherever the artwork doesn't reach or is see-through, the board shows.
+    const board = (look === 'kraft' ? BOARD.kraft : BOARD.white).outside
+    return composeArtwork(artwork.canvas, placement, geom.doc, board, rough ? 1024 : sharpSide(artwork, placement, geom.doc))
+  }, [artwork, geom, look, placement, rough])
+  const mask = useMemo(() => {
+    if (!foilMask) return null
+    // A foil layer drawn for this artwork moves along with it.
+    const together = artwork && Math.abs(foilMask.width / foilMask.height / (artwork.width / artwork.height) - 1) < 0.02
+    return placement && together ? composeArtwork(foilMask.canvas, placement, geom.doc, null, rough ? 1024 : 2048) : foilMask.canvas
+  }, [foilMask, artwork, placement, geom, rough])
   const outside = useMemo(
-    () => outsideMaterial({ base, finish, mask: foilMask?.canvas ?? null, foil, relief, anisotropy: gl.capabilities.getMaxAnisotropy() }),
-    [base, finish, foilMask, foil, relief, gl],
+    () => outsideMaterial({ base, finish, mask, foil, relief, anisotropy: gl.capabilities.getMaxAnisotropy() }),
+    [base, finish, mask, foil, relief, gl],
   )
   const inside = useMemo(() => {
     const board = look === 'kraft' ? BOARD.kraft : BOARD.white
@@ -163,7 +196,7 @@ function FoldPlayer() {
   return null
 }
 
-export default function Viewer({ geom }: { geom: DielineGeometry }) {
+function Viewer({ geom }: { geom: DielineGeometry }) {
   const backdrop = useStore((s) => s.backdrop)
   const lighting = useStore((s) => s.lighting)
   const exporting = usePlay((s) => s.exporting !== null)
@@ -214,3 +247,5 @@ export default function Viewer({ geom }: { geom: DielineGeometry }) {
     </Canvas>
   )
 }
+
+export default memo(Viewer)

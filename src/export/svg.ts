@@ -23,7 +23,6 @@ export interface SvgOptions {
   /** true = file for Illustrator (real mm sizes). false = on-screen preview. */
   forExport: boolean
   title?: string
-  artworkUrl?: string
   hidden?: Partial<Record<'cut' | 'fold' | 'bleed' | 'safe' | 'glue' | 'labels' | 'guides', boolean>>
 }
 
@@ -39,10 +38,6 @@ export function buildSvg(geom: DielineGeometry, opts: SvgOptions): string {
 
   const layer = (id: string, name: string, body: string, hidden = false) =>
     `<g id="${id}" data-name="${name}" inkscape:groupmode="layer" inkscape:label="${name}"${hidden ? ' style="display:none"' : ''}>${body}</g>`
-
-  const artwork = opts.artworkUrl
-    ? `<image href="${opts.artworkUrl}" x="${doc.minX}" y="${doc.minY}" width="${W}" height="${H}" preserveAspectRatio="none"/>`
-    : ''
 
   const glue = geom.glue
     .map((g) => `<path d="${pathD(g, true)}" fill="${LINE.glue.color}" fill-opacity="0.28" stroke="none"/>`)
@@ -93,7 +88,7 @@ export function buildSvg(geom: DielineGeometry, opts: SvgOptions): string {
 
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" ${size} viewBox="${r(doc.minX)} ${r(doc.minY)} ${r(W)} ${r(H)}">` +
-    layer('Artwork', 'Artwork', artwork) +
+    (opts.forExport ? layer('Artwork', 'Artwork', '') : '') +
     (opts.forExport ? layer('Foil_or_spot_finish', 'Foil or spot finish', '') : '') +
     layer('Glue', 'Glue', glue, hid.glue) +
     layer('Bleed', 'Bleed', bleed, hid.bleed) +

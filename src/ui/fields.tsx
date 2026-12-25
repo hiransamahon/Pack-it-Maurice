@@ -45,6 +45,27 @@ export function LengthField(props: {
   )
 }
 
+/** An angle in degrees, from -180 to 180. */
+export function AngleField({ label, value, onChange }: { label: string; value: number; onChange: (degrees: number) => void }) {
+  const [text, setText] = useState(String(value))
+  useEffect(() => setText(String(value)), [value])
+  const commit = (raw: string) => {
+    const v = parseFloat(raw.replace(',', '.'))
+    if (isFinite(v) && v !== value) onChange(v)
+    else setText(String(value))
+  }
+  return (
+    <label className="field angle">
+      <span className="field-label">{label}</span>
+      <span className="field-input">
+        <input type="number" step={1} value={text} onChange={(e) => setText(e.target.value)} onBlur={(e) => commit(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && commit(e.currentTarget.value)} />
+        <span className="unit">°</span>
+      </span>
+      <input type="range" min={-180} max={180} step={1} value={value} aria-label={`${label} slider`} onChange={(e) => onChange(Number(e.target.value))} />
+    </label>
+  )
+}
+
 export function SelectField(props: {
   label: string
   value: string

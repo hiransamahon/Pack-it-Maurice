@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { computeGeometry, type DielineGeometry } from './dieline/geometry'
+import { boundsOf, computeGeometry, type DielineGeometry } from './dieline/geometry'
 import { TEMPLATES, defaultParams } from './dieline/templates'
 import { specOf } from './design/build'
 import { DescribeDialog } from './design/DescribeDialog'
@@ -7,6 +7,7 @@ import { iconFor } from './design/icon'
 import { Home, ProjectName } from './projects/Home'
 import { goHome, startProject, startUp, useProjects } from './projects/store'
 import { ACCEPTED, loadArtwork } from './artwork/load'
+import { composeArtwork, fillShape, matchesBoard, sharpSide, type Placement } from './artwork/placement'
 import { buildSvg } from './export/svg'
 import { buildIllustratorScript } from './export/illustrator'
 import { buildPdf } from './export/pdf'
@@ -19,6 +20,8 @@ import { LIGHTING } from './three/Lights'
 import Viewer from './three/Viewer'
 import { ExportDialog, MovesPanel, pickMusic, RecordingOverlay, Timeline, VideoPanel } from './video/Studio'
 import { ASPECTS, useVideo } from './video/store'
+import { BOARD } from './three/textures'
+import { ArtworkPlacement } from './ui/ArtworkPlacement'
 import DielineView from './ui/DielineView'
 import { LengthField, Section, Segmented, SelectField } from './ui/fields'
 import { Logo, ShapeIcon } from './ui/icons'
@@ -117,13 +120,24 @@ function Editor() {
   const aspect = useVideo((v) => v.aspect)
   const foldable = geom.dieline.mode === 'fold'
 
-  const exportFile = async (kind: 'jsx' | 'svg' | 'pdf' | 'png3d') => {
+  /** A picture that isn't the template's shape is laid over the whole box instead of being squashed to fit. */
+  const placeNew = (art: LoadedArtwork): Placement | null => {
+    if (matchesBoard(art, geom.doc)) return null
+    const b = boundsOf(geom.bleed)
+    return fillShape(art, { width: b.maxX - b.minX, height: b.maxY - b.minY })
+  }
+
+  const exportFile = async (kind: 'jsx' | 'svg' | 'pdf' | 'print' | 'png3d') => {
     try {
       let path: string | null = null
       if (kind === 'jsx') path = await saveFile(`${fileBase}.jsx`, buildIllustratorScript(geom, title))
       if (kind === 'svg')
         path = await saveFile(`${fileBase}.svg`, buildSvg(geom, { forExport: true, title }))
       if (kind === 'pdf') path = await saveFile(`${fileBase}.pdf`, buildPdf(geom, title))
+      if (kind === 'print' && s.artwork) {
+        const board = (s.look === 'kraft' ? BOARD.kraft : BOARD.white).outside
+        path = await saveFile(`${fileBase}_artwork.pdf`, buildPdf(geom, title, composeArtwork(s.artwork.canvas, s.placement, geom.doc, s.look === 'kraft' ? board : '#ffffff', sharpSide(s.artwork, s.placement, geom.doc))))
+      }
       if (kind === 'png3d') path = await saveFile(`${fileBase}_mockup.png`, await captureImage(2))
       if (path) s.notify(`Saved ${path.split(/[\\/]/).pop()}`, 'ok', path.includes('\\') || path.includes('/') ? path : undefined)
     } catch (err) {
@@ -319,26 +333,26 @@ function Editor() {
               onChange={s.setArtwork}
               whole
               title="Drop artwork here"
-              hint="PDF, PNG, JPG or AI · exported on the template's artboard"
+              hint="PDF, PNG, JPG or AI · any picture works, or export from the template"
               added="Artwork added"
+              place={placeNew}
               docW={docW}
               docH={docH}
             />
+            <ArtworkPlacement geom={geom} onPrintPdf={() => exportFile('print')} />
           </Section>
 
           <Section step={3} title="Make it look real">
-            {!s.artwork && (
-              <SelectField
-                label="Board (until artwork is added)"
-                value={s.look}
-                onChange={(v) => s.set({ look: v as Look })}
-                options={[
-                  { value: 'names', label: 'White with panel names' },
-                  { value: 'white', label: 'Plain white board' },
-                  { value: 'kraft', label: 'Kraft / brown board' },
-                ]}
-              />
-            )}
+            <SelectField
+              label={s.artwork ? 'Board (shows where there is no artwork)' : 'Board'}
+              value={s.artwork && s.look === 'names' ? 'white' : s.look}
+              onChange={(v) => s.set({ look: v as Look })}
+              options={[
+                ...(s.artwork ? [] : [{ value: 'names', label: 'White with panel names' }]),
+                { value: 'white', label: 'Plain white board' },
+                { value: 'kraft', label: 'Kraft / brown board' },
+              ]}
+            />
             <div className="field">
               <span className="field-label">Finish</span>
               <Segmented<Finish>
@@ -488,7 +502,9 @@ function ViewerOverlay({ foldable, hint, onSnapshot }: { foldable: boolean; hint
 
 function ArtworkDrop(props: {
   value: LoadedArtwork | null
-  onChange: (a: LoadedArtwork | null) => void
+  onChange: (a: LoadedArtwork | null, placement?: Placement | null) => void
+  /** Works out where a new picture should lie. */
+  place?: (a: LoadedArtwork) => Placement | null
   title: string
   hint: string
   added: string
@@ -509,7 +525,12 @@ function ArtworkDrop(props: {
     setBusy(true)
     try {
       const a = await loadArtwork(file)
-      onChange(a)
+      const now = useStore.getState()
+      // A new version of the same artwork goes where the old one was.
+      const sameShape = artwork && now.placement && Math.abs(a.width / a.height / (artwork.width / artwork.height) - 1) < 0.005
+      const placement = props.place ? (sameShape ? now.placement : props.place(a)) : null
+      onChange(a, placement)
+      if (props.place) return notify(placement && !sameShape ? "This picture isn't the template's shape, so it was laid over the whole box. Unlock it to move, resize or turn it." : props.added, 'ok')
       const expected = docW / docH
       const actual = a.width / a.height
       if (Math.abs(actual / expected - 1) > 0.02)

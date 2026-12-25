@@ -63,6 +63,8 @@ function snapshot(): Omit<Project, 'id' | 'name' | 'created' | 'updated' | 'thum
     params: s.params[t.id] ?? defaultParams(t),
     styling: styling(),
     video: video(),
+    placement: s.placement,
+    pixels: s.artwork?.pixels ?? null,
   }
 }
 
@@ -219,7 +221,8 @@ export async function openProject(id: string) {
         s.notify(`"${name}" could not be opened again. Add it once more if you still have it.`, 'warn')
       }
     }
-    s.setArtwork(loaded.artwork)
+    if (loaded.artwork && p.pixels) loaded.artwork.pixels = p.pixels
+    s.setArtwork(loaded.artwork, p.placement ?? null)
     s.setFoilMask(loaded.foil)
     savedFiles = loaded
     changed = false
@@ -329,7 +332,7 @@ export async function startUp() {
   if (started) return
   started = true
   useStore.subscribe((now, before) => {
-    const same = (['templateId', 'bleed', 'safe', 'look', 'finish', 'lighting', 'backdrop', 'artwork', 'foilMask', 'foilStyle', 'relief'] as const).every((k) => now[k] === before[k])
+    const same = (['templateId', 'bleed', 'safe', 'look', 'finish', 'lighting', 'backdrop', 'artwork', 'placement', 'foilMask', 'foilStyle', 'relief'] as const).every((k) => now[k] === before[k])
     // Coming back to the 3D view after working on the dieline alone.
     if (pictureDue && now.view !== before.view && now.view !== 'dieline' && !loading) {
       clearTimeout(timer)

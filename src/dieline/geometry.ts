@@ -16,6 +16,8 @@ export interface DielineGeometry {
   dieline: Dieline
   /** Cut lines joined into polylines. */
   cuts: Pt[][]
+  /** The outer edge of the flat shape, without any holes. */
+  outline: Pt[][]
   /** Fold / crease lines. */
   folds: Pt[][]
   bleed: Pt[][]
@@ -240,6 +242,7 @@ export function computeGeometry(dieline: Dieline, bleed: number, safe: number): 
   return {
     dieline,
     cuts: chain(dedupe(cutSegs)),
+    outline,
     folds: chain(dedupe(creases)),
     bleed: bleedPolys,
     safe: safePolys,
