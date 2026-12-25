@@ -3,8 +3,8 @@ import type { DielineGeometry } from '../dieline/geometry'
 import type { Look } from '../store'
 
 export const BOARD = {
-  white: { outside: '#fbfcfd', inside: '#eceef0' },
-  kraft: { outside: '#c39a6b', inside: '#b98d5e' },
+  white: { outside: '#fbfcfd', inside: '#eceef0', edge: '#f1efea' },
+  kraft: { outside: '#c39a6b', inside: '#b98d5e', edge: '#a87c4f' },
 }
 
 /** Placeholder print used until artwork is added: plain board, optionally with panel names. */

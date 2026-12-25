@@ -32,9 +32,10 @@ interface Frame {
  * Without this they would share one plane and flicker, or a closing flap could sink inside the box.
  * Whatever closes from the outside ends up outside, exactly as with real board.
  */
-export function stackLayers(sheets: Sheet[], pose: (progress: number) => void, gap: number, reach: number) {
+export function stackLayers(sheets: Sheet[], pose: (progress: number) => void, { thickness, air }: { thickness: number; air: number }, reach: number) {
   const centres = sheets.map((s) => polyCentroid(s.outline))
   const areas = sheets.map((s) => overlapArea(s.outline, s.outline))
+  const radii = sheets.map((s, i) => Math.max(...s.outline.map((p) => Math.hypot(p[0] - centres[i][0], p[1] - centres[i][1]))))
   const look = (progress: number): Frame[] => {
     pose(progress)
     return sheets.map((s, i) => ({
@@ -118,10 +119,17 @@ export function stackLayers(sheets: Sheet[], pose: (progress: number) => void, g
   const facing = sheets.map((_, i) => Math.sign(now[i].normal.dot(now[find(i)].normal)))
   const base = sheets.map((_, i) => above(now, find(i), i))
   const height = sheets.map((s, i) => base[i] + facing[i] * s.z)
+  /** The printed side is what gets moved, with the board's thickness behind it. So the room two layers need depends on how they face. */
+  const room = (low: number, high: number) => {
+    // Layers that aren't quite parallel need a little more, or one end would poke through.
+    const tilt = Math.acos(Math.min(1, Math.abs(now[low].normal.dot(now[high].normal))))
+    return (facing[low] < 0 ? thickness : 0) + (facing[high] > 0 ? thickness : 0) + air + tilt * Math.min(radii[low], radii[high])
+  }
   for (let round = 0; round < 40; round++) {
     let moved = false
     for (const { a, b, bOutside } of order) {
       const [low, high] = bOutside === facing[a] > 0 ? [a, b] : [b, a]
+      const gap = room(low, high)
       if (height[high] - height[low] > gap - 1e-6) continue
       moved = true
       const anchor = find(a)

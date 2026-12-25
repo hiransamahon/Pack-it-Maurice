@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { Bounds } from '../dieline/geometry'
 import { boundsOf, polyCentroid } from '../dieline/geometry'
 import type { Dieline, Face, Panel, Piece, Pt } from '../dieline/types'
+import { buildBoard, type Bend, type BoardMaterials, type Plate } from './board'
 import { stackLayers, type Sheet } from './stacking'
 
 /** Dieline is in mm with y down; 3D uses y up. */
@@ -12,8 +13,12 @@ interface Node extends Sheet {
   axis: THREE.Vector3
   /** Signed full fold angle in radians. */
   angle: number
-  /** Moves the board, and any window film, to its layer. */
-  setLayer: (z: number) => void
+  /** Which way round the hinge turns when the panel folds away from the printed side. */
+  inwards: number
+  /** How far it is folded right now, in radians. */
+  now: number
+  /** Where the panel is now, in mm. */
+  matrix: THREE.Matrix4
 }
 
 /** A sphere round the product, in mm. Used to frame the camera. */
@@ -70,15 +75,15 @@ const smooth = (t: number) => t * t * (3 - 2 * t)
 export function buildFoldModel(
   dieline: Dieline,
   doc: Bounds,
-  outside: THREE.Material,
-  inside: THREE.Material,
+  materials: BoardMaterials,
 ): BuiltModel {
   const byId = new Map(dieline.panels.map((p) => [p.id, p]))
   const nodes = new Map<string, Node>()
   const geometries: THREE.BufferGeometry[] = []
-  const docW = doc.maxX - doc.minX
-  const docH = doc.maxY - doc.minY
-  const gap = Math.max(dieline.thickness, 0.25)
+  const thickness = Math.max(dieline.thickness, 0.1)
+  /** Space left between layers that lie on each other, so they never share a plane. */
+  const AIR = 0.12
+  const gap = thickness + AIR
   const filmMaterial = new THREE.MeshPhysicalMaterial({
     color: '#ffffff',
     transparent: true,
@@ -90,6 +95,9 @@ export function buildFoldModel(
   })
 
   const outer = new THREE.Group()
+  // The panels' hinges move in a skeleton of their own; the board is then drawn round it.
+  const skeleton = new THREE.Group()
+  const films: { mesh: THREE.Mesh; node: Node }[] = []
   const roots = dieline.panels.filter((p) => !p.parent)
   const rootOf = (p: Panel): Panel => (p.parent ? rootOf(byId.get(p.parent)!) : p)
   const pieces: Piece[] = dieline.pieces ?? roots.slice(0, 1).map((r) => ({ root: r.id, face: 'front', lift: 0, shift: [0, 0], enters: 'above' }))
@@ -97,7 +105,7 @@ export function buildFoldModel(
     const [rx, ry] = TURN[piece.face]
     const b = boundsOf(dieline.panels.filter((p) => rootOf(p).id === piece.root).map((p) => p.poly))
     const group = new THREE.Group()
-    outer.add(group)
+    skeleton.add(group)
     return {
       piece,
       group,
@@ -132,68 +140,76 @@ export function buildFoldModel(
       stands.find((s) => s.piece.root === panel.id)?.group.add(group)
     }
 
-    // Panel surface, positioned relative to the hinge origin.
-    const shape = new THREE.Shape(panel.poly.map((p) => new THREE.Vector2(p[0] - origin.x, -p[1] - origin.y)))
-    for (const hole of panel.holes ?? [])
-      shape.holes.push(new THREE.Path(hole.map((p) => new THREE.Vector2(p[0] - origin.x, -p[1] - origin.y))))
-    const geo = new THREE.ShapeGeometry(shape, 8)
-    const pos = geo.attributes.position
-    const uv = geo.attributes.uv
-    for (let i = 0; i < pos.count; i++) {
-      const fx = pos.getX(i) + origin.x
-      const fy = -(pos.getY(i) + origin.y)
-      uv.setXY(i, (fx - doc.minX) / docW, 1 - (fy - doc.minY) / docH)
-    }
-    uv.needsUpdate = true
-    geometries.push(geo)
-
-    const front = new THREE.Mesh(geo, outside)
-    const back = new THREE.Mesh(geo, inside)
-    front.castShadow = back.castShadow = true
-    front.receiveShadow = back.receiveShadow = true
     // A flap folded flat back on itself ends up facing the other way, so its layers stack the other way too.
     const offset = -(panel.layer ?? 0) * gap * (Math.abs(panel.fold ?? 90) > 135 ? -1 : 1)
-    group.add(front, back)
-    const films: THREE.Mesh[] = []
-
-    // Windows get a clear plastic film just inside the board.
-    for (const [i, hole] of (panel.holes ?? []).entries()) {
-      if (panel.openHoles?.[i]) continue
-      const filmGeo = new THREE.ShapeGeometry(
-        new THREE.Shape(hole.map((p) => new THREE.Vector2(p[0] - origin.x, -p[1] - origin.y))),
-        8,
-      )
-      geometries.push(filmGeo)
-      const film = new THREE.Mesh(filmGeo, filmMaterial)
-      films.push(film)
-      group.add(film)
-    }
 
     // Work out which way round the hinge has to turn so the panel folds away from the print side.
     let axis = new THREE.Vector3(1, 0, 0)
     let angle = 0
+    let inwards = -1
     if (panel.hinge) {
       const a = to3(panel.hinge[0])
       const b = to3(panel.hinge[1])
       axis = b.clone().sub(a).normalize()
       const c = to3(polyCentroid(panel.poly)).sub(a)
       const s = new THREE.Vector3().crossVectors(axis, c).z
-      angle = -Math.sign(s || 1) * THREE.MathUtils.degToRad(panel.fold ?? 90)
+      inwards = -Math.sign(s || 1)
+      angle = inwards * THREE.MathUtils.degToRad(panel.fold ?? 90)
     }
-    nodes.set(panel.id, {
+    const node: Node = {
       panel,
       group,
       axis,
       angle,
+      inwards,
+      now: 0,
+      matrix: group.matrixWorld,
       kind: panel.kind,
       outline: panel.poly.map((p): Pt => [p[0] - origin.x, -p[1] - origin.y]),
       z: offset,
-      setLayer: (z) => {
-        front.position.z = back.position.z = z
-        for (const film of films) film.position.z = z - gap * 0.6
-      },
-    })
+    }
+    nodes.set(panel.id, node)
+
+    // Windows get a clear plastic film just inside the board.
+    for (const [i, hole] of (panel.holes ?? []).entries()) {
+      if (panel.openHoles?.[i]) continue
+      const geo = new THREE.ShapeGeometry(new THREE.Shape(hole.map((p) => new THREE.Vector2(p[0] - origin.x, -p[1] - origin.y))), 8)
+      geometries.push(geo)
+      const mesh = new THREE.Mesh(geo, filmMaterial)
+      mesh.matrixAutoUpdate = false
+      outer.add(mesh)
+      films.push({ mesh, node })
+    }
   }
+
+  // Every fold is rounded, the more so the thicker the board. Small flaps get a tighter curve.
+  const reach = (p: Panel, h: Panel['hinge']) => {
+    const [a, b] = h!
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+    return Math.max(...p.poly.map((q) => Math.abs((b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0])) / len))
+  }
+  const plates = ordered.map((panel): Plate => {
+    const o = origins.get(panel.id)!
+    return { panel, origin: [o.x, o.y], bends: [], z: () => nodes.get(panel.id)!.z, matrix: nodes.get(panel.id)!.matrix }
+  })
+  for (const child of ordered) {
+    if (!child.hinge || !child.parent) continue
+    const parent = byId.get(child.parent)!
+    const width = Math.min(Math.max(0.7, thickness * 1.5 + 0.3), reach(child, child.hinge) * 0.4, reach(parent, child.hinge) * 0.4)
+    const node = nodes.get(child.id)!
+    for (const [own, other] of [[child, parent], [parent, child]]) {
+      const plate = plates[ordered.indexOf(own)]
+      const [a, b] = child.hinge.map((p): Pt => [p[0] - plate.origin[0], -p[1] - plate.origin[1]])
+      const length = Math.hypot(b[0] - a[0], b[1] - a[1])
+      const along: Pt = [(b[0] - a[0]) / length, (b[1] - a[1]) / length]
+      const c = polyCentroid(own.poly)
+      const side = Math.sign(along[0] * (-c[1] - plate.origin[1] - a[1]) - along[1] * (c[0] - plate.origin[0] - a[0])) || 1
+      const bend: Bend = { from: a, along, into: [-along[1] * side, along[0] * side], length, width, angle: () => node.now * node.inwards, neighbour: () => nodes.get(other.id)!.z }
+      plate.bends.push(bend)
+    }
+  }
+  const board = buildBoard(plates, doc, thickness, materials)
+  outer.add(...board.meshes)
 
   const ramp = (p: number, from: number, to: number) => smooth(THREE.MathUtils.clamp((p - from) / (to - from), 0, 1))
   // With several sheets, each folds first and then they come together.
@@ -212,6 +228,7 @@ export function buildFoldModel(
       // A tuck flap is squeezed inwards a little while its lid closes, so it slips inside the box.
       const lid = n.panel.kind === 'tuck' && n.panel.parent ? nodes.get(n.panel.parent) : undefined
       if (lid) angle += Math.sign(n.angle) * done(n) * Math.min(TUCK_SQUEEZE, Math.abs(lid.angle) * (1 - done(lid)))
+      n.now = angle
       n.group.quaternion.setFromAxisAngle(n.axis, angle)
     }
     // Flat sheets stand up facing the camera, then lie down if that's how the product sits.
@@ -227,19 +244,21 @@ export function buildFoldModel(
     }
     // The root has no fold line of its own.
     const sheets = mine.map((n): Sheet => (n.panel.hinge ? n : { ...n, axis: null }))
-    stackLayers(sheets, pose, Math.min(0.35, gap), 2 + dieline.thickness * 2)
-    sheets.forEach((sheet, i) => mine[i].setLayer(sheet.z))
+    stackLayers(sheets, pose, { thickness, air: AIR }, 2 + thickness * 2)
+    sheets.forEach((sheet, i) => (mine[i].z = sheet.z))
   }
 
   // Measure every step of the fold, so that the model always sits on the floor and stays centred.
   const STEPS = several ? 48 : 24
+  const corner = new THREE.Vector3()
   const boxes = Array.from({ length: STEPS + 1 }, (_, i) => {
     rotate(i / STEPS)
     return stands.map((s) => {
       s.group.position.set(0, 0, 0)
       s.group.updateMatrixWorld(true)
-      // Exact corners: the quick estimate is too big while flaps are at an angle, which would make the box float.
-      return new THREE.Box3().setFromObject(s.group, true)
+      const box = new THREE.Box3()
+      for (const n of nodes.values()) if (rootOf(n.panel).id === s.piece.root) for (const [x, y] of n.outline) box.expandByPoint(corner.set(x, y, n.z).applyMatrix4(n.matrix))
+      return box
     })
   })
   const sizeOf = (b: THREE.Box3) => b.getSize(new THREE.Vector3())
@@ -276,12 +295,18 @@ export function buildFoldModel(
   }
   const steps = boxes.map((_, i) => arrange(i))
   const size = steps[STEPS].size
+  let last = -1
   const setFold = (progress: number) => {
     const p = THREE.MathUtils.clamp(progress, 0, 1)
+    if (p === last) return
+    last = p
     const x = p * STEPS
     const i = Math.min(STEPS - 1, Math.floor(x))
     rotate(p)
     stands.forEach((s, k) => s.group.position.lerpVectors(steps[i].spots[k], steps[i + 1].spots[k], x - i))
+    skeleton.updateMatrixWorld(true)
+    board.update()
+    for (const f of films) f.mesh.matrix.copy(f.node.matrix).multiply(new THREE.Matrix4().makeTranslation(0, 0, f.node.z - thickness * 0.6))
   }
   setFold(1)
 
@@ -292,6 +317,7 @@ export function buildFoldModel(
     flat: extentOf(steps[0].size),
     setFold,
     dispose: () => {
+      board.dispose()
       geometries.forEach((g) => g.dispose())
       filmMaterial.dispose()
     },

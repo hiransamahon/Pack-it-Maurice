@@ -69,7 +69,7 @@ async function loadActor(p: Project): Promise<Actor> {
   const board = (p.styling.look === 'kraft' ? BOARD.kraft : BOARD.white).outside
   const together = art && foil && Math.abs(foil.width / foil.height / (art.width / art.height) - 1) < 0.02
   const plain = new THREE.MeshBasicMaterial()
-  const model = productModel(geom, plain, plain)
+  const model = productModel(geom, { outside: plain, inside: plain, edge: plain })
   const size = model.size.clone()
   model.dispose()
   plain.dispose()

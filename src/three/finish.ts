@@ -66,11 +66,12 @@ export function insideMaterial(look: Look): THREE.MeshStandardMaterial {
     color: (look === 'kraft' ? BOARD.kraft : BOARD.white).inside,
     side: THREE.BackSide,
     roughness: 0.9,
-    // Where two layers touch back to back (such as a double handle), the printed side must win or they flicker.
-    polygonOffset: true,
-    polygonOffsetFactor: 1,
-    polygonOffsetUnits: 4,
   })
+}
+
+/** The cut edge of the board, where its core shows. */
+export function edgeMaterial(look: Look): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ color: (look === 'kraft' ? BOARD.kraft : BOARD.white).edge, roughness: 0.95 })
 }
 
 const pct = (v: number) => Math.round(v * 255)

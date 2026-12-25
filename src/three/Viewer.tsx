@@ -12,7 +12,7 @@ import { Family } from '../scene/Family'
 import type { BuiltModel } from './foldModel'
 import { productModel } from './product'
 import { fitDistance, snugDistance, moveControls, S, viewerApi, type Controls } from './camera'
-import { insideMaterial, outsideMaterial } from './finish'
+import { edgeMaterial, insideMaterial, outsideMaterial } from './finish'
 import { Lights, LIGHTING } from './Lights'
 import { BOARD, placeholderCanvas } from './textures'
 
@@ -63,17 +63,19 @@ function useMaterials(geom: DielineGeometry) {
     [base, finish, mask, foil, relief, gl],
   )
   const inside = useMemo(() => insideMaterial(look), [look])
+  const edge = useMemo(() => edgeMaterial(look), [look])
 
   useEffect(() => () => outside.dispose(), [outside])
   useEffect(() => () => inside.dispose(), [inside])
-  return { outside: outside.material, inside }
+  useEffect(() => () => edge.dispose(), [edge])
+  return useMemo(() => ({ outside: outside.material, inside, edge }), [outside, inside, edge])
 }
 
 function Product({ geom, onSize }: { geom: DielineGeometry; onSize: (v: THREE.Vector3) => void }) {
-  const { outside, inside } = useMaterials(geom)
+  const materials = useMaterials(geom)
   const fold = useStore((s) => s.fold)
 
-  const model: BuiltModel = useMemo(() => productModel(geom, outside, inside), [geom, outside, inside])
+  const model: BuiltModel = useMemo(() => productModel(geom, materials), [geom, materials])
 
   useEffect(() => () => model.dispose(), [model])
   useEffect(() => model.setFold(fold), [model, fold])

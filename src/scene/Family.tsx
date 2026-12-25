@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useStore } from '../store'
 import { S, viewerApi, type Controls } from '../three/camera'
-import { insideMaterial, outsideMaterial } from '../three/finish'
+import { edgeMaterial, insideMaterial, outsideMaterial } from '../three/finish'
 import type { BuiltModel } from '../three/foldModel'
 import { productModel } from '../three/product'
 import { useCast, type Actor, type Member } from './cast'
@@ -115,9 +115,10 @@ function Standing({ member: m, actor, onDrag }: { member: Member; actor: Actor; 
     const { finish, foilStyle, relief, look } = actor.styling
     const outside = outsideMaterial({ base: actor.base, finish, mask: actor.mask, foil: foilStyle, relief, anisotropy: gl.capabilities.getMaxAnisotropy() })
     const inside = insideMaterial(look)
-    const model = productModel(actor.geom, outside.material, inside)
+    const edge = edgeMaterial(look)
+    const model = productModel(actor.geom, { outside: outside.material, inside, edge })
     model.setFold(1)
-    return { model, dispose: () => [model, outside, inside].forEach((x) => x.dispose()) }
+    return { model, dispose: () => [model, outside, inside, edge].forEach((x) => x.dispose()) }
   }, [actor, gl])
   useEffect(() => dispose, [dispose])
 
