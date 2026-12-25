@@ -16,7 +16,7 @@ Everything you make is saved by itself on the home screen, with its artwork, fin
 2. **Get the template**: export the dieline as
    - **Illustrator script (.jsx)**: in Illustrator use *File › Scripts › Other Script…*. It builds a CMYK document with locked layers (Cut, Fold, Bleed, Safe zone, Glue, Panel names) and the *CutContour* / *Crease* spot colours that printers expect. Design on the **Artwork** layer.
    - **PDF** or **SVG**: the same lines, 1:1 in millimetres.
-3. **Add your artwork**: hide the dieline layers, export from Illustrator as PDF or PNG **using the same artboard**, then drop the file into the app.
+3. **Add your artwork**: hide the dieline layers, export from Illustrator as PDF or PNG **using the same artboard**, then drop the file into the app. Any other picture works too: press **Unlock artwork** to move, resize and turn it with handles (on a tablet, pinch and twist). *Save PDF with artwork* gives the result at real size.
 4. **Preview in 3D**: rotate around the product, play the fold animation, change the finish (matte, satin, gloss, metallic), lighting and background, and save a high-resolution PNG.
 5. **Foil and embossing** (optional): draw the special areas in solid black on the **Foil or spot finish** layer, export that layer on its own with the same artboard, and drop it into *Foil and embossing*. Choose gold, silver, rose gold, copper, holographic or spot gloss, and flat, embossed or debossed.
 6. **Make a video** (*Video* tab):
@@ -25,6 +25,10 @@ Everything you make is saved by itself on the home screen, with its artwork, fin
    - **Ready-made moves**: full showcase, turntable, fold it up, close-up pan and more.
    - Click a card in the timeline to change its timing. Space plays, Delete removes, Ctrl+Z undoes.
    - Choose the shape (16:9, 1:1, 4:5, 9:16), quality (up to 4K) and music, then **Make the video** (MP4 or WebM).
+
+7. **Check it before printing**: *Print check* looks for blurry pictures, missing bleed, stretched artwork, and text that is tiny or too close to a cut or fold, and shows where.
+8. **Plan the printing sheet**: *Sheet layout* nests as many copies as possible on A4 up to B1 or your own size, and works out how many sheets to order. It saves a PDF with a printing page and a cutting page.
+9. **Show products together**: once you have saved two or more packagings, *Product family scene* on the home screen puts them side by side at their true sizes, for pictures and videos.
 
 ## For developers
 
@@ -40,6 +44,7 @@ npm run dist:portable  # builds a single no-install .exe into release/
 - `src/design/`: designs made with Claude. `prompt.ts` writes the request, `spec.ts` reads and checks the reply, `folded.ts`, `round.ts` and `soft.ts` turn it into a dieline. Replies are plain data: sums are worked out by `expr.ts`, never run as code.
 - `src/projects/`: the home screen and saved packagings (IndexedDB).
 - `build/sw.js`: lets the web version open without internet. `vite.config.ts` fills in the file list for every build.
+- `src/check/`: the print check (`analyse.ts`). `src/sheet/`: nesting (`nest.ts`) and the printer's files. `src/scene/`: product family scenes.
 - `src/export/`: SVG, PDF and Illustrator (.jsx) exporters.
 - `src/three/`: 3D preview (three.js via react-three-fiber), lighting presets (`Lights.tsx`) and board, foil and embossing materials (`finish.ts`).
 - `src/video/`: video studio. `timeline.ts` holds the camera maths, `presets.ts` the ready-made moves, `render.ts` draws every frame offline and encodes it with mediabunny (WebCodecs).
