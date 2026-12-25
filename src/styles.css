@@ -685,6 +685,151 @@ input[type='range'] {
   color: var(--accent-2);
   font-weight: 600;
 }
+/* Buttons that show what an effect looks like. */
+.starters {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.starter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.starter:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.starter i {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 52px;
+  border: 1px solid var(--line-2);
+  border-radius: 9px;
+  background: #14304c;
+  font: 800 26px Georgia, serif;
+  color: #14304c;
+}
+.starter:not(:disabled):hover i {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.starter .foil {
+  color: transparent;
+  background: linear-gradient(120deg, #b07a1e, #f8dd8f 45%, #c8922f) text, #14304c;
+  flex-direction: row;
+}
+.starter .gloss {
+  color: transparent;
+  background: linear-gradient(120deg, #2b5680 35%, #cfe4f8 50%, #2b5680 62%) text, #14304c;
+}
+.starter .raised,
+.starter .pressed {
+  background: #eef2f6;
+  color: #eef2f6;
+  text-shadow: -1px -1px 1px #fff, 1px 1.5px 2px rgba(11, 31, 51, 0.5);
+}
+.starter .pressed {
+  color: #e2e8ee;
+  text-shadow: 1px 1px 1px #fff, -1px -1px 1.5px rgba(11, 31, 51, 0.5);
+}
+
+/* One effect or sticker in the list. */
+.effect {
+  margin-bottom: 8px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.effect.open {
+  border-color: var(--accent);
+}
+.effect header {
+  display: flex;
+  align-items: center;
+  margin: 0;
+}
+.effect .name {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 0 8px 10px;
+  border: none;
+  background: none;
+  text-align: left;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.effect .name i,
+.effect .name img {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid rgba(11, 31, 51, 0.12);
+  object-fit: contain;
+}
+.effect .close {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: none;
+  background: none;
+  font-size: 20px;
+  color: var(--muted);
+}
+.effect .close:hover {
+  color: var(--ink);
+}
+.effect .body {
+  padding: 4px 10px 6px;
+}
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.swatches button {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid rgba(11, 31, 51, 0.2);
+  border-radius: 8px;
+}
+.swatches button.active {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.field.slider input {
+  width: 100%;
+  margin: 4px 0 0;
+}
+.field.slider .ends {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.muted.small.under {
+  margin: -8px 0 12px;
+}
+.dieline-canvas.picking,
+.dieline-canvas.picking * {
+  cursor: crosshair;
+}
 .drop.compact {
   min-height: 76px;
   padding: 10px;

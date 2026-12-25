@@ -6,6 +6,7 @@ import type { LoadedArtwork } from './artwork/load'
 import type { Placement } from './artwork/placement'
 import type { Mark } from './check/analyse'
 import type { Member } from './scene/cast'
+import { effectSlot, stickerSlot, type Effect, type Paper, type PaperChoice, type Sticker } from './surface/types'
 import { designTemplate, type SavedDesign } from './design/build'
 import type { Template } from './dieline/types'
 
@@ -17,13 +18,13 @@ export type Lighting = 'studio' | 'soft' | 'dramatic' | 'golden'
 export type Backdrop = string
 export type ViewMode = 'split' | 'dieline' | '3d' | 'video'
 export type LayerKey = 'cut' | 'fold' | 'bleed' | 'safe' | 'glue' | 'labels' | 'guides'
-export type FoilStyle = 'gold' | 'silver' | 'rose' | 'copper' | 'holo' | 'spot' | 'none'
+export type FoilStyle = 'gold' | 'silver' | 'rose' | 'copper' | 'holo' | 'spot' | 'dull' | 'none'
 export type Relief = 'flat' | 'raised' | 'pressed'
 
 export const DEFAULT_BACKDROP = '#eef5fc'
 
 /** How a new packaging looks to begin with. */
-export const STYLING = { bleed: 3, safe: 3, look: 'names', finish: 'satin', lighting: 'studio', backdrop: DEFAULT_BACKDROP, foilStyle: 'gold', relief: 'flat' } as const
+export const STYLING = { bleed: 3, safe: 3, look: 'names', finish: 'satin', lighting: 'studio', backdrop: DEFAULT_BACKDROP, paper: 'smooth' as Paper, paperDepth: 50, paperSize: 25, effects: [] as Effect[], stickers: [] as Sticker[] } as const
 
 /** What she is asking Claude for. Kept between visits, because she leaves the app to talk to Claude. */
 export interface Idea {
@@ -51,7 +52,7 @@ export interface SheetPlan {
   spare: number
 }
 
-interface State {
+interface State extends PaperChoice {
   templateId: string
   params: Record<string, Params>
   units: Units
@@ -75,10 +76,15 @@ interface State {
   adjusting: boolean
   /** Spots the print check wants to point out on the dieline. */
   marks: Mark[]
-  /** Artwork whose dark areas get foil, spot gloss or embossing. */
-  foilMask: LoadedArtwork | null
-  foilStyle: FoilStyle
-  relief: Relief
+  /** Foil, spot gloss and embossing, in the order they are printed. */
+  effects: Effect[]
+  stickers: Sticker[]
+  /** Pictures for the effects, stickers and paper texture, by slot. */
+  pictures: Record<string, LoadedArtwork | undefined>
+  /** The effect whose colour is being picked from the dieline. */
+  picking: string | null
+  /** The sticker whose handles are showing. */
+  held: string | null
   /** The packagings standing in the open scene. Null while a single packaging is open. */
   scene: Member[] | null
   /** The packaging in the scene that was tapped last. */
@@ -98,11 +104,15 @@ interface State {
   removeDesign: (id: string) => void
   setIdea: (patch: Partial<Idea>) => void
   setArtwork: (a: LoadedArtwork | null, placement?: Placement | null) => void
-  setFoilMask: (a: LoadedArtwork | null) => void
+  setPicture: (slot: string, a: LoadedArtwork | null) => void
+  setEffect: (id: string, patch: Partial<Effect>) => void
+  removeEffect: (id: string) => void
+  setSticker: (id: string, patch: Partial<Sticker>) => void
+  removeSticker: (id: string) => void
   notify: (text: string, tone?: 'ok' | 'warn' | 'error', path?: string) => void
 }
 
-const release = (prev: LoadedArtwork | null, next: LoadedArtwork | null) => {
+const release = (prev: LoadedArtwork | null | undefined, next: LoadedArtwork | null) => {
   if (prev && prev !== next) URL.revokeObjectURL(prev.url)
 }
 
@@ -123,7 +133,9 @@ export const useStore = create<State>()(
       unlocked: false,
       adjusting: false,
       marks: [],
-      foilMask: null,
+      pictures: {},
+      picking: null,
+      held: null,
       scene: null,
       chosen: null,
       designs: [],
@@ -134,8 +146,8 @@ export const useStore = create<State>()(
       setTemplate: (id) => {
         if (id === get().templateId) return
         release(get().artwork, null)
-        release(get().foilMask, null)
-        set({ templateId: id, artwork: null, placement: null, unlocked: false, marks: [], foilMask: null, fold: 1, playing: false })
+        Object.values(get().pictures).forEach((p) => release(p, null))
+        set({ templateId: id, artwork: null, placement: null, unlocked: false, marks: [], effects: [], stickers: [], pictures: {}, picking: null, held: null, fold: 1, playing: false })
       },
       setParam: (key, value) =>
         set((s) => ({ params: { ...s.params, [s.templateId]: { ...s.params[s.templateId], [key]: value } } })),
@@ -165,9 +177,20 @@ export const useStore = create<State>()(
         release(get().artwork, a)
         set({ artwork: a, placement: a ? placement : null, unlocked: false, adjusting: false, marks: [] })
       },
-      setFoilMask: (a) => {
-        release(get().foilMask, a)
-        set({ foilMask: a })
+      setPicture: (slot, a) => {
+        const { [slot]: old, ...rest } = get().pictures
+        release(old, a)
+        set({ pictures: a ? { ...rest, [slot]: a } : rest })
+      },
+      setEffect: (id, patch) => set((s) => ({ effects: s.effects.map((e) => (e.id === id ? { ...e, ...patch } : e)) })),
+      removeEffect: (id) => {
+        get().setPicture(effectSlot(id), null)
+        set((s) => ({ effects: s.effects.filter((e) => e.id !== id), picking: s.picking === id ? null : s.picking }))
+      },
+      setSticker: (id, patch) => set((s) => ({ stickers: s.stickers.map((q) => (q.id === id ? { ...q, ...patch } : q)) })),
+      removeSticker: (id) => {
+        get().setPicture(stickerSlot(id), null)
+        set((s) => ({ stickers: s.stickers.filter((q) => q.id !== id), held: s.held === id ? null : s.held }))
       },
       notify: (text, tone = 'ok', path) => set({ toast: { text, tone, path } }),
     }),
@@ -197,8 +220,6 @@ export const useStore = create<State>()(
           backdrop: s.backdrop,
           view: s.view,
           hiddenLayers: s.hiddenLayers,
-          foilStyle: s.foilStyle,
-          relief: s.relief,
           designs: s.designs,
           idea: s.idea,
           sheet: s.sheet,
@@ -212,7 +233,7 @@ export const useStore = create<State>()(
         const designs = (p.designs ?? []).filter((d) => d?.id && typeof d.source === 'string' && designTemplate(d))
         for (const d of designs) params[d.id] = { ...defaultParams(designTemplate(d)!), ...(p.params?.[d.id] ?? {}) }
         const templateId = findTemplate(p.templateId ?? '', designs) ? p.templateId! : current.templateId
-        return { ...current, ...p, designs, idea: { ...NO_IDEA, ...p.idea }, params, templateId }
+        return { ...current, ...p, effects: [], stickers: [], designs, idea: { ...NO_IDEA, ...p.idea }, params, templateId }
       },
     },
   ),

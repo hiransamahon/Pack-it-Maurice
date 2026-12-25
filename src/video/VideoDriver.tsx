@@ -53,7 +53,7 @@ function Thumbnails() {
   const busy = usePlay((s) => s.playing || s.recording !== 'off' || s.exporting !== null)
   // Anything that changes how the product looks should refresh the pictures.
   const look = useStore((s) =>
-    [s.templateId, JSON.stringify(s.params[s.templateId]), s.look, s.finish, s.lighting, s.backdrop, s.artwork?.url, s.foilMask?.url, s.foilStyle, s.relief].join('|'),
+    [s.templateId, JSON.stringify(s.params[s.templateId]), s.look, s.finish, s.lighting, s.backdrop, s.artwork?.url, s.paper, s.paperDepth, s.paperSize, JSON.stringify([s.effects, s.stickers]), Object.values(s.pictures).map((p) => p?.url).join()].join('|'),
   )
 
   useEffect(() => {

@@ -2,7 +2,7 @@ import { fillShape, fitShape, onBoard, tidyAngle } from '../artwork/placement'
 import type { DielineGeometry } from '../dieline/geometry'
 import { boundsOf } from '../dieline/geometry'
 import { useStore } from '../store'
-import { canUndo, placeArtwork, undoPlacement } from './ArtworkHandles'
+import { canUndo, place, undoPlacement } from './ArtworkHandles'
 import { AngleField, LengthField } from './fields'
 import { LockIcon } from './icons'
 
@@ -13,12 +13,12 @@ export function ArtworkPlacement({ geom, onPrintPdf }: { geom: DielineGeometry; 
   const p = onBoard(placement, geom.doc)
   const b = boundsOf(geom.bleed)
   const area = { width: b.maxX - b.minX, height: b.maxY - b.minY }
-  const put = (next: Partial<typeof p>) => placeArtwork({ ...p, ...next }, geom.doc)
+  const put = (next: Partial<typeof p>) => place('artwork', { ...p, ...next }, geom.doc)
   return (
     <>
       <button
         className={`btn wide ${unlocked ? 'primary' : ''}`}
-        onClick={() => set({ unlocked: !unlocked, showArtworkOn2D: true, ...(!unlocked && view !== 'dieline' ? { view: 'split' as const } : {}) })}
+        onClick={() => set({ unlocked: !unlocked, held: null, showArtworkOn2D: true, ...(!unlocked && view !== 'dieline' ? { view: 'split' as const } : {}) })}
       >
         <LockIcon open={unlocked} />
         {unlocked ? 'Lock artwork' : 'Unlock to move, resize or turn'}
@@ -40,7 +40,7 @@ export function ArtworkPlacement({ geom, onPrintPdf }: { geom: DielineGeometry; 
             <button className="btn small" onClick={() => put({ x: 0, y: 0 })}>
               Centre
             </button>
-            <button className="btn small" disabled={!canUndo()} onClick={undoPlacement}>
+            <button className="btn small" disabled={!canUndo()} onClick={() => undoPlacement('artwork')}>
               Undo
             </button>
           </div>

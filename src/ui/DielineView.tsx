@@ -4,6 +4,8 @@ import type { DielineGeometry } from '../dieline/geometry'
 import type { Pt } from '../dieline/types'
 import { buildSvg, LINE } from '../export/svg'
 import { useStore, type LayerKey } from '../store'
+import { colourAt } from '../surface/compose'
+import { stickerSlot, type Sticker } from '../surface/types'
 import { ArtworkHandles } from './ArtworkHandles'
 import { LockIcon } from './icons'
 
@@ -24,7 +26,13 @@ function DielineView({ geom }: { geom: DielineGeometry }) {
   const toggle = useStore((s) => s.toggleLayer)
   const artwork = useStore((s) => s.artwork)
   const placement = useStore((s) => s.placement)
-  const unlocked = useStore((s) => s.unlocked) && artwork !== null
+  const stickers = useStore((s) => s.stickers)
+  const pictures = useStore((s) => s.pictures)
+  const sticker = useStore((s) => s.stickers.find((q) => q.id === s.held))
+  const picking = useStore((s) => s.picking) !== null && artwork !== null
+  const setEffect = useStore((s) => s.setEffect)
+  const unlocked = useStore((s) => s.unlocked) && artwork !== null && !sticker
+  const holding = unlocked || !!sticker
   const marks = useStore((s) => s.marks)
   const showArt = useStore((s) => s.showArtworkOn2D)
   const set = useStore((s) => s.set)
@@ -80,13 +88,25 @@ function DielineView({ geom }: { geom: DielineGeometry }) {
     return [(clientX - rect.left - box.w / 2 - view.x) / scale, (clientY - rect.top - box.h / 2 - view.y) / scale]
   }
 
-  const p = onBoard(placement, doc)
+  const art = onBoard(placement, doc)
+  const p = sticker?.placement ?? art
 
   // Handles that are out of sight can't be used, so step back far enough to see the whole picture.
   const adjusting = useStore((s) => s.adjusting)
+  // A sticker is small next to the whole sheet, so come closer while it is being placed.
+  const stickerId = sticker?.id
   useEffect(() => {
-    if (!box.w) return
-    if (!unlocked) return setView((v) => (v.k < 1 ? { x: 0, y: 0, k: 1 } : v))
+    if (!stickerId || !box.w) return
+    const { w, h, x, y } = p
+    const base = Math.min((box.w - 2 * PADDING) / W, (box.h - 2 * PADDING) / H)
+    const k = Math.min(6, Math.max(1, (Math.min(box.w, box.h) * 0.42) / Math.max(w, h) / base))
+    setView({ k, x: -x * k * base, y: -y * k * base })
+    return () => setView({ x: 0, y: 0, k: 1 })
+  }, [stickerId, box.w, box.h]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!box.w || sticker) return
+    if (!holding) return setView((v) => (v.k < 1 ? { x: 0, y: 0, k: 1 } : v))
     if (adjusting) return
     const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => rotate([(sx * p.w) / 2, (sy * p.h) / 2], p.angle))
     const reachX = Math.max(W / 2, ...corners.map(([x]) => Math.abs(p.x + x)))
@@ -100,18 +120,28 @@ function DielineView({ geom }: { geom: DielineGeometry }) {
       // Come back in as well, once a much closer view would do.
       return seen && k < v.k * 1.4 ? v : { x: 0, y: 0, k }
     })
-  }, [unlocked, adjusting, p.x, p.y, p.w, p.h, p.angle, box.w, box.h, W, H])
+  }, [holding, adjusting, p.x, p.y, p.w, p.h, p.angle, box.w, box.h, W, H])
 
-  const [cx, cy] = [(doc.minX + doc.maxX) / 2 + p.x, (doc.minY + doc.maxY) / 2 + p.y]
+  const [mx, my] = [(doc.minX + doc.maxX) / 2, (doc.minY + doc.maxY) / 2]
+  const [cx, cy] = [mx + art.x, my + art.y]
   const picture = artwork && (
-    <image href={artwork.url} x={cx - p.w / 2} y={cy - p.h / 2} width={p.w} height={p.h} preserveAspectRatio="none" transform={`rotate(${p.angle} ${cx} ${cy})`} />
+    <image href={artwork.url} x={cx - art.w / 2} y={cy - art.h / 2} width={art.w} height={art.h} preserveAspectRatio="none" transform={`rotate(${art.angle} ${cx} ${cy})`} />
   )
+
+  /** While a colour is being picked, a tap on the artwork chooses it. */
+  const pick = (e: { clientX: number; clientY: number }) => {
+    const s = useStore.getState()
+    const found = artwork && colourAt(artwork, placement, doc, toSheet(e.clientX, e.clientY))
+    if (found && s.picking) setEffect(s.picking, { colour: found })
+    if (found) set({ picking: null })
+  }
 
   return (
     <div className="dieline-view">
       <div
         ref={canvas}
-        className="dieline-canvas"
+        className={`dieline-canvas ${picking ? 'picking' : ''}`}
+        onClick={picking ? pick : undefined}
         onPointerDown={(e) => {
           fingers.current.set(e.pointerId, [e.clientX, e.clientY])
           ;(e.target as Element).setPointerCapture?.(e.pointerId)
@@ -140,15 +170,33 @@ function DielineView({ geom }: { geom: DielineGeometry }) {
               </svg>
             </svg>
           )}
+          {stickers.length > 0 && (
+            <svg viewBox={frame}>
+              {stickers.map((q) => {
+                const file = pictures[stickerSlot(q.id)]
+                return file && <Stuck key={q.id} sticker={q} url={file.url} at={[mx + q.placement.x, my + q.placement.y]} />
+              })}
+            </svg>
+          )}
           <div className="lines" dangerouslySetInnerHTML={{ __html: svg }} />
         </div>
-        {unlocked && box.w > 0 && <ArtworkHandles geom={geom} toScreen={toScreen} toSheet={toSheet} scale={scale} />}
+        {holding && box.w > 0 && <ArtworkHandles key={sticker?.id ?? 'artwork'} held={sticker?.id ?? 'artwork'} geom={geom} toScreen={toScreen} toSheet={toSheet} scale={scale} />}
       </div>
-      {artwork && (
-        <button className={`btn small unlock ${unlocked ? 'primary' : ''}`} onClick={() => set({ unlocked: !unlocked, showArtworkOn2D: true })}>
-          <LockIcon open={unlocked} />
-          {unlocked ? 'Lock artwork' : 'Unlock artwork'}
+      {picking ? (
+        <button className="btn small unlock" onClick={() => set({ picking: null })}>
+          Cancel
         </button>
+      ) : sticker ? (
+        <button className="btn small unlock primary" onClick={() => set({ held: null })}>
+          Done with sticker
+        </button>
+      ) : (
+        artwork && (
+          <button className={`btn small unlock ${unlocked ? 'primary' : ''}`} onClick={() => set({ unlocked: !unlocked, showArtworkOn2D: true })}>
+            <LockIcon open={unlocked} />
+            {unlocked ? 'Lock artwork' : 'Unlock artwork'}
+          </button>
+        )
       )}
       <div className="chips">
         {CHIPS.map((c) => (
@@ -168,9 +216,29 @@ function DielineView({ geom }: { geom: DielineGeometry }) {
             Artwork
           </button>
         )}
-        <span className="hint">{unlocked ? 'Drag the picture to move it · drag the handles to resize or turn it' : 'Scroll to zoom · drag to move · double-click to reset'}</span>
+        <span className="hint">{picking ? 'Tap a colour in the artwork' : holding ? 'Drag the picture to move it · drag the handles to resize or turn it' : 'Scroll to zoom · drag to move · double-click to reset'}</span>
       </div>
     </div>
+  )
+}
+
+/** A sticker as it lies on the flat sheet. */
+function Stuck({ sticker: q, url, at: [x, y] }: { sticker: Sticker; url: string; at: Pt }) {
+  const { w, h, angle } = q.placement
+  const back = { paper: '#ffffff', gloss: '#ffffff', clear: 'none', kraft: '#c39a6b', gold: '#f0cf85', silver: '#e3e8ec' }[q.material]
+  const round = q.shape === 'round'
+  const edge = Math.min(w, h) * 0.05
+  const clip = `cut-${q.id}`
+  return (
+    <g transform={`translate(${x} ${y}) rotate(${angle})`}>
+      {q.shape !== 'picture' && (
+        <>
+          <clipPath id={clip}>{round ? <ellipse rx={w / 2} ry={h / 2} /> : <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={edge} />}</clipPath>
+          {round ? <ellipse rx={w / 2} ry={h / 2} fill={back} /> : <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={edge} fill={back} />}
+        </>
+      )}
+      <image href={url} x={-w / 2} y={-h / 2} width={w} height={h} preserveAspectRatio="none" clipPath={q.shape === 'picture' ? undefined : `url(#${clip})`} />
+    </g>
   )
 }
 

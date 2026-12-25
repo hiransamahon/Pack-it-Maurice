@@ -89,6 +89,20 @@ export function AngleField({ label, value, onChange }: { label: string; value: n
   )
 }
 
+/** A slider for things that have no unit. */
+export function SliderField(props: { label: string; value: number; min: number; max: number; low: string; high: string; onChange: (v: number) => void }) {
+  return (
+    <label className="field slider">
+      <span className="field-label">{props.label}</span>
+      <input type="range" min={props.min} max={props.max} step={1} value={props.value} onChange={(e) => props.onChange(Number(e.target.value))} />
+      <span className="ends">
+        <span>{props.low}</span>
+        <span>{props.high}</span>
+      </span>
+    </label>
+  )
+}
+
 export function SelectField(props: {
   label: string
   value: string

@@ -54,7 +54,7 @@ function Room({ tones, glow = '#ffffff' }: { tones: number[]; glow?: string }) {
 const ROOMS = {
   studio: [0.2, 0.5, 0.98, 1.32, 1.02, 0.58, 0.46],
   soft: [0.16, 0.34, 0.6, 0.78, 0.7, 0.42, 0.36],
-  dramatic: [0.025, 0.04, 0.09, 0.3, 0.16, 0.07, 0.05],
+  dramatic: [0.03, 0.1, 0.3, 0.4, 0.18, 0.07, 0.05],
   golden: [0.18, 0.34, 0.72, 1.15, 0.68, 0.32, 0.26],
 }
 
@@ -96,6 +96,8 @@ function Reflections({ preset }: { preset: Lighting }) {
       <Lightformer intensity={1.2} rotation-y={Math.PI / 2} position={[-6, 2, 0]} scale={[12, 3, 1]} />
       <Lightformer intensity={1.2} rotation-y={-Math.PI / 2} position={[6, 2, 0]} scale={[12, 3, 1]} />
       <Lightformer intensity={1.8} position={[0, 2, 6]} scale={[8, 4, 1]} />
+      {/* A white card low in front, as photographers use, so that foil on an upright front has something to shine with. */}
+      <Lightformer intensity={1.7} position={[0, -2.3, 6]} scale={[10, 1.3, 1]} />
       <Lightformer form="ring" intensity={1.5} position={[3, 4, 3]} scale={1.5} />
     </Environment>
   )

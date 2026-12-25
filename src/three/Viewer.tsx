@@ -1,10 +1,13 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { composeArtwork, sharpSide, type Placement } from '../artwork/placement'
+import { useShallow } from 'zustand/react/shallow'
+import type { Placement } from '../artwork/placement'
 import type { DielineGeometry } from '../dieline/geometry'
 import { isDark, useStore } from '../store'
+import { printed } from '../surface/compose'
+import { BUMP } from '../surface/types'
 import { usePlay } from '../video/store'
 import { VideoDriver } from '../video/VideoDriver'
 import { useCast } from '../scene/cast'
@@ -13,15 +16,14 @@ import type { BuiltModel } from './foldModel'
 import { productModel } from './product'
 import { fitDistance, snugDistance, moveControls, S, viewerApi, type Controls } from './camera'
 import { disturb } from './bake'
-import { packagingMaterials } from './finish'
+import { Packaging } from './finish'
 import { Lights, LIGHTING } from './Lights'
 import { StoredLight } from './StoredLight'
-import { BOARD, placeholderCanvas } from './textures'
 
 /** The placement, but at most a few times a second while a handle is dragged, so the 3D view keeps up. */
 function usePlacement(): { placement: Placement | null; rough: boolean } {
   const placement = useStore((s) => s.placement)
-  const adjusting = useStore((s) => s.adjusting)
+  const adjusting = useStore((s) => s.adjusting && s.held === null)
   const [shown, setShown] = useState({ placement, rough: false })
   const last = useRef(0)
   useEffect(() => {
@@ -36,40 +38,29 @@ function usePlacement(): { placement: Placement | null; rough: boolean } {
   return shown
 }
 
-function useMaterials(geom: DielineGeometry) {
+/** Tablets with little memory get slightly less detail in foil and embossing. */
+const DETAIL = ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4 ? 1536 : 2048
+
+function usePackaging(geom: DielineGeometry) {
   const look = useStore((s) => s.look)
-  const finish = useStore((s) => s.finish)
   const artwork = useStore((s) => s.artwork)
-  const foilMask = useStore((s) => s.foilMask)
-  const foil = useStore((s) => s.foilStyle)
-  const relief = useStore((s) => s.relief)
   const gl = useThree((s) => s.gl)
-
   const { placement, rough } = usePlacement()
-
-  const base = useMemo(() => {
-    if (!artwork) return placeholderCanvas(geom, look)
-    if (!placement && artwork.opaque) return artwork.canvas
-    // Wherever the artwork doesn't reach or is see-through, the board shows.
-    const board = (look === 'kraft' ? BOARD.kraft : BOARD.white).outside
-    return composeArtwork(artwork.canvas, placement, geom.doc, board, rough ? 1024 : sharpSide(artwork, placement, geom.doc))
-  }, [artwork, geom, look, placement, rough])
-  const mask = useMemo(() => {
-    if (!foilMask) return null
-    // A foil layer drawn for this artwork moves along with it.
-    const together = artwork && Math.abs(foilMask.width / foilMask.height / (artwork.width / artwork.height) - 1) < 0.02
-    return placement && together ? composeArtwork(foilMask.canvas, placement, geom.doc, null, rough ? 1024 : 2048) : foilMask.canvas
-  }, [foilMask, artwork, placement, geom, rough])
-  const made = useMemo(
-    () => packagingMaterials({ base, finish, mask, foil, relief, look, anisotropy: gl.capabilities.getMaxAnisotropy() }),
-    [base, finish, mask, foil, relief, look, gl],
+  const print = useMemo(() => printed({ geom, look, artwork, placement, side: rough ? 1024 : 4096 }), [geom, look, artwork, placement, rough])
+  const { finish, effects, stickers, pictures, paper, paperDepth, paperSize } = useStore(
+    useShallow((s) => ({ finish: s.finish, effects: s.effects, stickers: s.stickers, pictures: s.pictures, paper: s.paper, paperDepth: s.paperDepth, paperSize: s.paperSize })),
   )
-  useEffect(() => () => made.dispose(), [made])
-  return made.materials
+  const pack = useMemo(() => new Packaging(gl), [gl])
+  useLayoutEffect(
+    () => pack.apply({ print, look, doc: geom.doc, finish, artwork, placement, effects, stickers, pictures, detail: DETAIL, paper, paperDepth, paperSize, bump: pictures[BUMP] ?? null }),
+    [pack, print, look, geom, finish, artwork, placement, effects, stickers, pictures, paper, paperDepth, paperSize],
+  )
+  useEffect(() => () => pack.dispose(), [pack])
+  return pack.materials
 }
 
 function Product({ geom, onSize }: { geom: DielineGeometry; onSize: (v: THREE.Vector3) => void }) {
-  const materials = useMaterials(geom)
+  const materials = usePackaging(geom)
   const fold = useStore((s) => s.fold)
 
   const model: BuiltModel = useMemo(() => productModel(geom, materials), [geom, materials])

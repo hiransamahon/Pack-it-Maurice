@@ -1,13 +1,15 @@
 import { create } from 'zustand'
 import * as THREE from 'three'
 import { loadArtwork } from '../artwork/load'
-import { composeArtwork, sharpSide } from '../artwork/placement'
+import type { LoadedArtwork } from '../artwork/load'
+import type { Placement } from '../artwork/placement'
 import { designTemplate } from '../design/build'
 import { computeGeometry, type DielineGeometry } from '../dieline/geometry'
 import { TEMPLATES, defaultParams } from '../dieline/templates'
-import { getFile, type FileSlot, type Project, type Styling } from '../projects/db'
+import { currentStyling, getFile, type Project, type Styling } from '../projects/db'
+import { printed } from '../surface/compose'
+import { BUMP, effectSlot, stickerSlot } from '../surface/types'
 import { productModel } from '../three/product'
-import { BOARD, placeholderCanvas } from '../three/textures'
 
 /** One packaging standing in a scene. Several can show the same packaging. */
 export interface Member {
@@ -29,34 +31,26 @@ export interface Actor {
   name: string
   geom: DielineGeometry
   styling: Styling
-  base: HTMLCanvasElement
-  mask: HTMLCanvasElement | null
+  print: HTMLCanvasElement
+  /** The artwork's size and place, which a separate foil layer follows. */
+  artwork: { width: number; height: number } | null
+  placement: Placement | null
+  pictures: Record<string, LoadedArtwork | undefined>
   /** Folded size in mm. */
   size: THREE.Vector3
 }
 
 export const useCast = create<{ actors: Record<string, Actor>; loading: boolean }>()(() => ({ actors: {}, loading: false }))
 
-/** Artwork is kept smaller than in the editor, because several packagings share the device's memory. */
+/** Pictures are kept smaller than in the editor, because several packagings share the device's memory. */
 const SIDE = 2048
-
-function shrink(c: HTMLCanvasElement): HTMLCanvasElement {
-  const s = SIDE / Math.max(c.width, c.height)
-  if (s >= 1) return c
-  const out = document.createElement('canvas')
-  out.width = Math.round(c.width * s)
-  out.height = Math.round(c.height * s)
-  const ctx = out.getContext('2d')!
-  ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(c, 0, 0, out.width, out.height)
-  return out
-}
 
 async function loadActor(p: Project): Promise<Actor> {
   const t = p.source ? designTemplate({ id: p.templateId, source: p.source }) : TEMPLATES.find((x) => x.id === p.templateId)
   if (!t) throw new Error('unknown shape')
   const geom = computeGeometry(t.build({ ...defaultParams(t), ...p.params }), p.styling.bleed, p.styling.safe)
-  const open = async (slot: FileSlot) => {
+  const styling = currentStyling(p)
+  const open = async (slot: string) => {
     const name = p.files[slot]
     const blob = name ? await getFile(p.id, slot).catch(() => undefined) : undefined
     if (!name || !blob) return null
@@ -64,10 +58,10 @@ async function loadActor(p: Project): Promise<Actor> {
     if (art) URL.revokeObjectURL(art.url)
     return art
   }
-  const art = await open('artwork')
-  const foil = await open('foil')
-  const board = (p.styling.look === 'kraft' ? BOARD.kraft : BOARD.white).outside
-  const together = art && foil && Math.abs(foil.width / foil.height / (art.width / art.height) - 1) < 0.02
+  const artwork = await open('artwork')
+  const pictures: Record<string, LoadedArtwork | undefined> = {}
+  for (const slot of [BUMP, ...styling.effects.map((e) => effectSlot(e.id)), ...styling.stickers.map((s) => stickerSlot(s.id))]) pictures[slot] = (await open(slot)) ?? undefined
+  const placement = p.placement ?? null
   const plain = new THREE.MeshBasicMaterial()
   const model = productModel(geom, { outside: plain, inside: plain, edge: plain })
   const size = model.size.clone()
@@ -77,9 +71,11 @@ async function loadActor(p: Project): Promise<Actor> {
     id: p.id,
     name: p.name,
     geom,
-    styling: p.styling,
-    base: !art ? placeholderCanvas(geom, p.styling.look) : !p.placement && art.opaque ? shrink(art.canvas) : composeArtwork(art.canvas, p.placement ?? null, geom.doc, board, sharpSide(art, p.placement ?? null, geom.doc, SIDE)),
-    mask: foil && (p.placement && together ? composeArtwork(foil.canvas, p.placement, geom.doc, null, 1536) : shrink(foil.canvas)),
+    styling,
+    print: printed({ geom, look: styling.look, artwork, placement, side: SIDE }),
+    artwork: artwork && { width: artwork.width, height: artwork.height },
+    placement,
+    pictures,
     size,
   }
 }

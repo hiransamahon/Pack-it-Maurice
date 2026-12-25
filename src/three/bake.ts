@@ -100,7 +100,7 @@ const gather = () =>
       varying vec3 vAt;
       varying vec3 vUp;
       float open(vec2 uv, float z) {
-        float d = texture2D(depthMap, uv).r;
+        float d = textureLod(depthMap, uv, 0.0).r;
         return d >= 1.0 || d > z - 0.0004 ? 1.0 : 0.0;
       }
       void main() {
@@ -123,7 +123,7 @@ const gather = () =>
           float gap = 0.0;
           float hits = 0.0;
           for (int i = 0; i < 5; i++) {
-            float d = texture2D(depthMap, p.xy + e * spread * (0.1 + 0.11 * float(i))).r;
+            float d = textureLod(depthMap, p.xy + e * spread * (0.1 + 0.11 * float(i)), 0.0).r;
             if (d < 1.0 && d < p.z - 0.0004) { gap += p.z - d; hits += 1.0; }
             e = vec2(-0.7374 * e.x - 0.6755 * e.y, 0.6755 * e.x - 0.7374 * e.y);
           }
@@ -145,7 +145,7 @@ const gather = () =>
         float strength = weight;
         if (l.y < -0.001) {
           vec2 hit = (vAt.xz - l.xz * vAt.y / l.y - floorAt.xy) / floorAt.zw + 0.5;
-          vec4 f = texture2D(floorMap, vec2(hit.x, 1.0 - hit.y));
+          vec4 f = textureLod(floorMap, vec2(hit.x, 1.0 - hit.y), 0.0);
           bool there = hit.x > 0.0 && hit.x < 1.0 && hit.y > 0.0 && hit.y < 1.0;
           strength *= 0.82 * (there ? 0.5 * f.r + 0.5 * min(1.0, f.g * 2.0) : 1.0);
         }
@@ -169,7 +169,7 @@ const finish = () =>
     fragmentShader: /* glsl */ `
       uniform sampler2D sums;
       uniform float bounce;
-      vec4 at(vec2 o) { return texture2D(sums, (gl_FragCoord.xy + o) / OUT); }
+      vec4 at(vec2 o) { return textureLod(sums, (gl_FragCoord.xy + o) / OUT, 0.0); }
       void main() {
         vec4 s = at(vec2(0.0)) * 4.0;
         for (int i = 0; i < 4; i++) {
@@ -210,6 +210,9 @@ export class LightBaker {
   private sky = 0
   private lamp = 0
   private rough = false
+  /** How much is worked out per frame. Slow devices do less at a time, so turning stays smooth. */
+  private pace = 12
+  private lastFrame = 0
   private light: Lamp = { position: [3, 6, 4], size: 0.2 }
 
   constructor(private gl: THREE.WebGLRenderer) {
@@ -228,13 +231,21 @@ export class LightBaker {
   /** Call once per frame. Works fast while things move, and refines the result as soon as they rest. */
   frame(scene: THREE.Scene, exporting: boolean) {
     if (exporting) return this.settle(scene, true)
+    const now = performance.now()
+    const took = now - this.lastFrame
+    this.lastFrame = now
     if (stamp !== this.seen) {
       this.seen = stamp
       this.begin(scene, true)
-      return this.run(scene, ROUGH.sky, ROUGH.lamp)
+      const slow = this.pace < 7
+      return this.run(scene, slow ? 8 : ROUGH.sky, slow ? 4 : ROUGH.lamp)
     }
     if (this.rough) this.begin(scene, false)
-    if (this.sky < FULL.sky || this.lamp < FULL.lamp) this.run(scene, Math.min(12, FULL.sky - this.sky), Math.min(5, FULL.lamp - this.lamp))
+    if (this.sky >= FULL.sky && this.lamp >= FULL.lamp) return
+    // Long gaps mean the page was hidden, not that the device is slow.
+    if (took > 42 && took < 400) this.pace = Math.max(3, this.pace - 3)
+    else if (took < 24) this.pace = Math.min(12, this.pace + 1)
+    this.run(scene, Math.min(this.pace, FULL.sky - this.sky), Math.min(Math.ceil(this.pace * 0.4), FULL.lamp - this.lamp))
   }
 
   /** Finishes the light right now, for pictures and videos. */

@@ -2,20 +2,24 @@ import type { Placement } from '../artwork/placement'
 import type { Member } from '../scene/cast'
 import type { Params } from '../dieline/types'
 import type { FoilStyle, Finish, Lighting, Look, Relief } from '../store'
+import { FIRST_EFFECT, type Effect, type PaperChoice, type Sticker } from '../surface/types'
 import type { Aspect, Format } from '../video/store'
 import type { Clip } from '../video/timeline'
 
 /** How a packaging looks, apart from its shape. */
-export interface Styling {
+export interface Styling extends PaperChoice {
   bleed: number
   safe: number
   look: Look
   finish: Finish
   lighting: Lighting
   backdrop: string
-  foilStyle: FoilStyle
-  relief: Relief
+  effects: Effect[]
+  stickers: Sticker[]
 }
+
+/** How styling was saved up to version 0.5: with one effect, no stickers and no paper texture. */
+export type OldStyling = Omit<Styling, 'effects' | 'stickers' | keyof PaperChoice> & Partial<Styling> & { foilStyle?: FoilStyle; relief?: Relief }
 
 export interface VideoSettings {
   clips: Clip[]
@@ -39,13 +43,13 @@ export interface Project {
   /** The recipe, when it was designed with Claude. */
   source: string | null
   params: Params
-  styling: Styling
+  styling: OldStyling
   video: VideoSettings
   thumb: Blob | null
   /** Which version of the 3D view took the picture, so that old pictures can be retaken. */
   thumbVersion?: number
-  /** File names of the artwork and foil layer, if there are any. */
-  files: { artwork: string | null; foil: string | null }
+  /** Names of the files that belong to it, by slot: the artwork, and pictures for effects, stickers and paper. */
+  files: { artwork: string | null } & Record<string, string | null>
   /** Where the artwork lies on the dieline. Missing or null means it covers the artboard. */
   placement?: Placement | null
   /** Pixel size of the original picture, which may have been larger than the saved copy. */
@@ -54,7 +58,12 @@ export interface Project {
   members?: Member[]
 }
 
-export type FileSlot = keyof Project['files']
+/** Brings the styling of an older packaging up to date. */
+export function currentStyling(p: Pick<Project, 'styling' | 'files'>): Styling {
+  const { foilStyle, relief, ...s } = p.styling
+  const old: Effect[] = p.files.foil ? [{ id: FIRST_EFFECT, foil: foilStyle ?? 'gold', relief: relief ?? 'flat', from: 'file', colour: '#000000', reach: 18 }] : []
+  return { ...s, effects: s.effects ?? old, stickers: s.stickers ?? [], paper: s.paper ?? 'smooth', paperDepth: s.paperDepth ?? 50, paperSize: s.paperSize ?? 25 }
+}
 
 /*
  * Everything is kept in the browser's own database on this device (IndexedDB). Cookies would be far too small,
@@ -95,7 +104,7 @@ const finished = (tx: IDBTransaction) =>
     tx.oncomplete = () => ok()
     tx.onerror = tx.onabort = () => fail(tx.error)
   })
-const fileKey = (id: string, slot: FileSlot) => `${id}/${slot}`
+const fileKey = (id: string, slot: string) => `${id}/${slot}`
 
 export async function listProjects(): Promise<Project[]> {
   const db = await connect()
@@ -103,19 +112,18 @@ export async function listProjects(): Promise<Project[]> {
   return all.sort((a, b) => b.updated - a.updated)
 }
 
-export async function getFile(id: string, slot: FileSlot): Promise<Blob | undefined> {
+export async function getFile(id: string, slot: string): Promise<Blob | undefined> {
   const db = await connect()
   return result(db.transaction('files').objectStore('files').get(fileKey(id, slot)) as IDBRequest<Blob | undefined>)
 }
 
 /** Saves a project together with any artwork that changed. `null` removes a file. Either all of it is saved or none. */
-export async function putProject(p: Project, files: Partial<Record<FileSlot, Blob | null>> = {}): Promise<void> {
+export async function putProject(p: Project, files: Record<string, Blob | null | undefined> = {}): Promise<void> {
   const db = await connect()
   const tx = db.transaction(['projects', 'files'], 'readwrite')
   const done = finished(tx)
   tx.objectStore('projects').put(p)
-  for (const slot of ['artwork', 'foil'] as const) {
-    const blob = files[slot]
+  for (const [slot, blob] of Object.entries(files)) {
     if (blob) tx.objectStore('files').put(blob, fileKey(p.id, slot))
     else if (blob === null) tx.objectStore('files').delete(fileKey(p.id, slot))
   }
@@ -127,6 +135,6 @@ export async function deleteProject(id: string): Promise<void> {
   const tx = db.transaction(['projects', 'files'], 'readwrite')
   const done = finished(tx)
   tx.objectStore('projects').delete(id)
-  for (const slot of ['artwork', 'foil'] as const) tx.objectStore('files').delete(fileKey(id, slot))
+  tx.objectStore('files').delete(IDBKeyRange.bound(`${id}/`, `${id}/\uffff`))
   await done
 }

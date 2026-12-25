@@ -2,9 +2,10 @@ import { useThree, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useStore } from '../store'
+import { BUMP } from '../surface/types'
 import { S, viewerApi, type Controls } from '../three/camera'
 import { disturb } from '../three/bake'
-import { packagingMaterials } from '../three/finish'
+import { Packaging } from '../three/finish'
 import type { BuiltModel } from '../three/foldModel'
 import { productModel } from '../three/product'
 import { useCast, type Actor, type Member } from './cast'
@@ -113,8 +114,9 @@ function Standing({ member: m, actor, onDrag }: { member: Member; actor: Actor; 
   const gl = useThree((s) => s.gl)
   const drag = useFloorDrag(onDrag)
   const { model, dispose } = useMemo(() => {
-    const { finish, foilStyle, relief, look } = actor.styling
-    const made = packagingMaterials({ base: actor.base, finish, mask: actor.mask, foil: foilStyle, relief, look, anisotropy: gl.capabilities.getMaxAnisotropy() })
+    const made = new Packaging(gl)
+    const { styling, print, artwork, placement, pictures } = actor
+    made.apply({ ...styling, print, artwork, placement, pictures, doc: actor.geom.doc, detail: 1024, bump: pictures[BUMP] ?? null })
     const model = productModel(actor.geom, made.materials)
     model.setFold(1)
     return { model, dispose: () => [model, made].forEach((x) => x.dispose()) }
