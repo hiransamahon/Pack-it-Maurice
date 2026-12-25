@@ -1,5 +1,5 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { ContactShadows, OrbitControls } from '@react-three/drei'
+import { OrbitControls } from '@react-three/drei'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { composeArtwork, sharpSide, type Placement } from '../artwork/placement'
@@ -12,8 +12,10 @@ import { Family } from '../scene/Family'
 import type { BuiltModel } from './foldModel'
 import { productModel } from './product'
 import { fitDistance, snugDistance, moveControls, S, viewerApi, type Controls } from './camera'
-import { edgeMaterial, insideMaterial, outsideMaterial } from './finish'
+import { disturb } from './bake'
+import { packagingMaterials } from './finish'
 import { Lights, LIGHTING } from './Lights'
+import { StoredLight } from './StoredLight'
 import { BOARD, placeholderCanvas } from './textures'
 
 /** The placement, but at most a few times a second while a handle is dragged, so the 3D view keeps up. */
@@ -58,17 +60,12 @@ function useMaterials(geom: DielineGeometry) {
     const together = artwork && Math.abs(foilMask.width / foilMask.height / (artwork.width / artwork.height) - 1) < 0.02
     return placement && together ? composeArtwork(foilMask.canvas, placement, geom.doc, null, rough ? 1024 : 2048) : foilMask.canvas
   }, [foilMask, artwork, placement, geom, rough])
-  const outside = useMemo(
-    () => outsideMaterial({ base, finish, mask, foil, relief, anisotropy: gl.capabilities.getMaxAnisotropy() }),
-    [base, finish, mask, foil, relief, gl],
+  const made = useMemo(
+    () => packagingMaterials({ base, finish, mask, foil, relief, look, anisotropy: gl.capabilities.getMaxAnisotropy() }),
+    [base, finish, mask, foil, relief, look, gl],
   )
-  const inside = useMemo(() => insideMaterial(look), [look])
-  const edge = useMemo(() => edgeMaterial(look), [look])
-
-  useEffect(() => () => outside.dispose(), [outside])
-  useEffect(() => () => inside.dispose(), [inside])
-  useEffect(() => () => edge.dispose(), [edge])
-  return useMemo(() => ({ outside: outside.material, inside, edge }), [outside, inside, edge])
+  useEffect(() => () => made.dispose(), [made])
+  return made.materials
 }
 
 function Product({ geom, onSize }: { geom: DielineGeometry; onSize: (v: THREE.Vector3) => void }) {
@@ -82,6 +79,7 @@ function Product({ geom, onSize }: { geom: DielineGeometry; onSize: (v: THREE.Ve
   useEffect(() => {
     viewerApi.built = model
     onSize(model.size)
+    disturb()
     return () => {
       viewerApi.built = undefined
     }
@@ -216,7 +214,6 @@ function Viewer({ geom, family }: { geom?: DielineGeometry; family?: boolean }) 
 
   return (
     <Canvas
-      shadows
       dpr={[1, 2]}
       frameloop={exporting ? 'never' : 'always'}
       camera={{ fov: 30, near: 0.01, far: 200, position: [2, 1.5, 3] }}
@@ -226,14 +223,6 @@ function Viewer({ geom, family }: { geom?: DielineGeometry; family?: boolean }) 
       <Lights preset={lighting} />
       {geom && <Product geom={geom} onSize={onSize} />}
       {family && <Family onSize={onSize} />}
-      <ContactShadows
-        position={[0, 0, 0]}
-        scale={floorSize}
-        opacity={Math.min(0.85, LIGHTING[lighting].ground * (isDark(backdrop) ? 1.5 : 1))}
-        blur={2.4}
-        far={3}
-        resolution={1024}
-      />
       <OrbitControls
         makeDefault
         enabled={!exporting}
@@ -247,6 +236,8 @@ function Viewer({ geom, family }: { geom?: DielineGeometry; family?: boolean }) 
       <CameraRig fitKey={fitKey} from={family ? SCENE_DIR : geom?.dieline.mode === 'fold' ? BOX_DIR : LABEL_DIR} />
       <FoldPlayer />
       <VideoDriver />
+      {/* Last, so that it sees where everything ended up this frame. */}
+      <StoredLight lamp={LIGHTING[lighting].sun} size={floorSize} strength={Math.min(1, LIGHTING[lighting].ground * (isDark(backdrop) ? 1.4 : 1))} />
     </Canvas>
   )
 }

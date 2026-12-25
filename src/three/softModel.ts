@@ -22,7 +22,7 @@ export function buildSoftModel(info: SoftInfo, doc: Bounds, outside: THREE.Mater
     const front = new THREE.Mesh(geo, outside)
     const back = new THREE.Mesh(geo, inside)
     front.castShadow = back.castShadow = true
-    front.receiveShadow = true
+    front.userData.lit = true
     body.add(front, back)
   }
 

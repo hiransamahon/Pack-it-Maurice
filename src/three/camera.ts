@@ -22,6 +22,8 @@ export const viewerApi: {
   resetView?: () => void
   /** Handles drawn in the 3D view, which must not show up in pictures. */
   helpers?: THREE.Object3D
+  /** Finishes the soft light at once, instead of over the next few frames. */
+  settle?: () => void
   /** While this time (performance.now) is in the future, the camera follows the folding product. */
   followUntil: number
 } = { followUntil: 0 }
@@ -62,6 +64,7 @@ export async function captureImage(scale = 2): Promise<Blob> {
   if (!state) throw new Error('3D view is not ready')
   const { gl, scene, camera } = state
   const prev = gl.getPixelRatio()
+  viewerApi.settle?.()
   gl.setPixelRatio(prev * scale)
   withoutHelpers(() => gl.render(scene, camera))
   const blob = await new Promise<Blob>((res) => gl.domElement.toBlob((b) => res(b!), 'image/png'))
@@ -89,6 +92,7 @@ export async function takePicture(width = 480, height = 360): Promise<Blob | nul
   // Everything happens within one frame, so the camera is never seen to jump.
   gl.setPixelRatio(Math.min(2, (height * 1.5) / Math.min(size.width, size.height)))
   built.setFold(1)
+  viewerApi.settle?.()
   if (placeCamera(cam, { az: useStore.getState().scene ? 0.27 : useStore.getState().templateId === 'wrap-label' ? 0.12 : 0.574, polar: 1.27, zoom: 1, target: [0, 0, 0], fold: 1 })) {
     if (useStore.getState().scene) {
       const box = new THREE.Box3().setFromObject(built.object, true)

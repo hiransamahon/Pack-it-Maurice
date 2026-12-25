@@ -300,5 +300,6 @@ export function buildBoard(plates: Plate[], doc: Bounds, thickness: number, mate
     m.castShadow = true
     m.frustumCulled = false
   }
+  meshes[0].userData.lit = meshes[1].userData.lit = true
   return { meshes, update, dispose: () => [outer, inner, edge].forEach((g) => g.dispose()) }
 }

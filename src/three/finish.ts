@@ -1,5 +1,7 @@
 import * as THREE from 'three'
 import type { Finish, FoilStyle, Look, Relief } from '../store'
+import { LightMap, withLight } from './bake'
+import type { BoardMaterials } from './board'
 import { BOARD, canvasTexture } from './textures'
 
 /** How shiny the plain board is. Roughness and clear coat run 0–1. */
@@ -61,7 +63,7 @@ function rainbow(w: number, h: number): CanvasGradient {
 }
 
 /** The unprinted side of the board. */
-export function insideMaterial(look: Look): THREE.MeshStandardMaterial {
+function insideMaterial(look: Look): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({
     color: (look === 'kraft' ? BOARD.kraft : BOARD.white).inside,
     side: THREE.BackSide,
@@ -70,7 +72,7 @@ export function insideMaterial(look: Look): THREE.MeshStandardMaterial {
 }
 
 /** The cut edge of the board, where its core shows. */
-export function edgeMaterial(look: Look): THREE.MeshStandardMaterial {
+function edgeMaterial(look: Look): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({ color: (look === 'kraft' ? BOARD.kraft : BOARD.white).edge, roughness: 0.95 })
 }
 
@@ -86,7 +88,7 @@ export interface FinishOptions {
 }
 
 /** Builds the printed side of the board, including foil, spot gloss and embossing. */
-export function outsideMaterial(o: FinishOptions): { material: THREE.MeshPhysicalMaterial; dispose: () => void } {
+function outsideMaterial(o: FinishOptions): { material: THREE.MeshPhysicalMaterial; dispose: () => void } {
   const board = BOARD_FINISH[o.finish]
   const textures: THREE.Texture[] = []
   const track = (t: THREE.Texture) => (textures.push(t), t)
@@ -173,4 +175,15 @@ function maskOnBlack(mask: HTMLCanvasElement) {
   ctx.fillRect(0, 0, c.width, c.height)
   ctx.drawImage(white, 0, 0)
   return c
+}
+
+/** All materials of one packaging, with the light that is stored on it. */
+export function packagingMaterials(o: FinishOptions & { look: Look }): { materials: BoardMaterials; dispose: () => void } {
+  const outside = outsideMaterial(o)
+  const inside = insideMaterial(o.look)
+  const edge = edgeMaterial(o.look)
+  const maps = [new LightMap(768), new LightMap(384)]
+  withLight(outside.material, maps[0])
+  withLight(inside, maps[1])
+  return { materials: { outside: outside.material, inside, edge }, dispose: () => [outside, inside, edge, ...maps].forEach((x) => x.dispose()) }
 }

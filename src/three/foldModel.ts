@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { Bounds } from '../dieline/geometry'
 import { boundsOf, polyCentroid } from '../dieline/geometry'
 import type { Dieline, Face, Panel, Piece, Pt } from '../dieline/types'
+import { disturb } from './bake'
 import { buildBoard, type Bend, type BoardMaterials, type Plate } from './board'
 import { stackLayers, type Sheet } from './stacking'
 
@@ -306,6 +307,7 @@ export function buildFoldModel(
     stands.forEach((s, k) => s.group.position.lerpVectors(steps[i].spots[k], steps[i + 1].spots[k], x - i))
     skeleton.updateMatrixWorld(true)
     board.update()
+    disturb()
     for (const f of films) f.mesh.matrix.copy(f.node.matrix).multiply(new THREE.Matrix4().makeTranslation(0, 0, f.node.z - thickness * 0.6))
   }
   setFold(1)

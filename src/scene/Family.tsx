@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useStore } from '../store'
 import { S, viewerApi, type Controls } from '../three/camera'
-import { edgeMaterial, insideMaterial, outsideMaterial } from '../three/finish'
+import { disturb } from '../three/bake'
+import { packagingMaterials } from '../three/finish'
 import type { BuiltModel } from '../three/foldModel'
 import { productModel } from '../three/product'
 import { useCast, type Actor, type Member } from './cast'
@@ -113,14 +114,14 @@ function Standing({ member: m, actor, onDrag }: { member: Member; actor: Actor; 
   const drag = useFloorDrag(onDrag)
   const { model, dispose } = useMemo(() => {
     const { finish, foilStyle, relief, look } = actor.styling
-    const outside = outsideMaterial({ base: actor.base, finish, mask: actor.mask, foil: foilStyle, relief, anisotropy: gl.capabilities.getMaxAnisotropy() })
-    const inside = insideMaterial(look)
-    const edge = edgeMaterial(look)
-    const model = productModel(actor.geom, { outside: outside.material, inside, edge })
+    const made = packagingMaterials({ base: actor.base, finish, mask: actor.mask, foil: foilStyle, relief, look, anisotropy: gl.capabilities.getMaxAnisotropy() })
+    const model = productModel(actor.geom, made.materials)
     model.setFold(1)
-    return { model, dispose: () => [model, outside, inside, edge].forEach((x) => x.dispose()) }
+    return { model, dispose: () => [model, made].forEach((x) => x.dispose()) }
   }, [actor, gl])
   useEffect(() => dispose, [dispose])
+  // Neighbours shade each other, so the light changes whenever one of them moves, comes or goes.
+  useEffect(() => (disturb(), disturb), [model, m.x, m.y, m.z, m.turn])
 
   return (
     <group

@@ -132,6 +132,7 @@ export function buildWrapModel(info: WrapInfo, doc: Bounds, outside: THREE.Mater
   const back = new THREE.Mesh(labelGeo, inside)
   front.position.y = back.position.y = info.labelBottom + labelH / 2
   front.castShadow = true
+  front.userData.lit = true
   object.add(front, back)
 
   const size = new THREE.Vector3(info.diameter, H, info.diameter)

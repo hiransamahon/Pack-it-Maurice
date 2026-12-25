@@ -5,16 +5,17 @@ interface Preset {
   name: string
   hint: string
   ambient: number
-  sun: { color: string; intensity: number; position: [number, number, number] }
+  /** The main lamp. `size` is how large it is compared with its distance: bigger means softer shadows. */
+  sun: { color: string; intensity: number; position: [number, number, number]; size: number }
   /** Strength of the soft shadow under the product. */
   ground: number
 }
 
 export const LIGHTING: Record<Lighting, Preset> = {
-  studio: { name: 'Studio', hint: 'Even, bright product light', ambient: 0.1, sun: { color: '#ffffff', intensity: 2, position: [3, 6, 4] }, ground: 0.45 },
-  soft: { name: 'Soft daylight', hint: 'Gentle light with barely any shadow', ambient: 0.35, sun: { color: '#f3f8ff', intensity: 0.9, position: [-2, 7, 5] }, ground: 0.3 },
-  dramatic: { name: 'Dramatic', hint: 'Strong side light, deep shadows', ambient: 0.05, sun: { color: '#ffffff', intensity: 3, position: [6, 4.5, 1.5] }, ground: 0.7 },
-  golden: { name: 'Warm sunset', hint: 'Low golden light', ambient: 0.2, sun: { color: '#ffd9ae', intensity: 2.4, position: [-5, 3, 4] }, ground: 0.5 },
+  studio: { name: 'Studio', hint: 'Even, bright product light', ambient: 0.1, sun: { color: '#ffffff', intensity: 2, position: [3, 6, 4], size: 0.28 }, ground: 0.45 },
+  soft: { name: 'Soft daylight', hint: 'Gentle light with barely any shadow', ambient: 0.35, sun: { color: '#f3f8ff', intensity: 0.9, position: [-2, 7, 5], size: 0.6 }, ground: 0.3 },
+  dramatic: { name: 'Dramatic', hint: 'Strong side light, deep shadows', ambient: 0.05, sun: { color: '#ffffff', intensity: 3, position: [6, 4.5, 1.5], size: 0.09 }, ground: 0.7 },
+  golden: { name: 'Warm sunset', hint: 'Low golden light', ambient: 0.2, sun: { color: '#ffd9ae', intensity: 2.4, position: [-5, 3, 4], size: 0.14 }, ground: 0.5 },
 }
 
 /** What shiny surfaces reflect. Keyed by preset because the reflections are only drawn once. */
@@ -66,18 +67,8 @@ export function Lights({ preset }: { preset: Lighting }) {
   return (
     <>
       <ambientLight intensity={p.ambient} />
-      <directionalLight
-        position={p.sun.position}
-        color={p.sun.color}
-        intensity={p.sun.intensity}
-        castShadow
-        shadow-mapSize={[2048, 2048]}
-        shadow-bias={-0.0004}
-        shadow-camera-left={-4}
-        shadow-camera-right={4}
-        shadow-camera-top={4}
-        shadow-camera-bottom={-4}
-      />
+      {/* Its shadows are worked out by StoredLight. */}
+      <directionalLight position={p.sun.position} color={p.sun.color} intensity={p.sun.intensity} />
       <Reflections preset={preset} />
     </>
   )

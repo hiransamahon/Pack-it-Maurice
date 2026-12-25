@@ -124,6 +124,7 @@ export function buildRoundModel(info: RoundInfo, doc: Bounds, outside: THREE.Mat
     geometries.push(geo)
     const front = new THREE.Mesh(geo, outside)
     front.castShadow = true
+    front.userData.lit = true
     object.add(front, new THREE.Mesh(geo, inside))
   }
 
