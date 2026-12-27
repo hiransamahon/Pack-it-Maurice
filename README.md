@@ -21,10 +21,13 @@ https://github.com/user-attachments/assets/5e204876-4584-4049-b8c3-8d33f041796c
    - Copy Claude's reply and paste it back. The app builds the dieline and the 3D model: boxes, bags, trays, two-piece boxes, bottles, jars, cups, pouches and pillow boxes.
    - The app test-folds every design. If something doesn't fit, it says what and writes a fix request for Claude.
    - Sizes can be changed afterwards, and *Change with Claude* asks for bigger changes.
+   - **Inside or outside**: say whether the sizes are what has to fit in, or the finished box. The app then allows for the thickness of the board: wall widths, the depth of the lids, the creases of the side flaps and the glued seam. This is for the tuck end box and the sleeve; designs made with Claude are measured between the creases.
 2. **Get the template**: export the dieline as
    - **Illustrator script (.jsx)**: in Illustrator use *File › Scripts › Other Script…*. It builds a CMYK document with locked layers (Cut, Fold, Bleed, Safe zone, Glue, Panel names) and the *CutContour* / *Crease* spot colours that printers expect. Design on the **Artwork** layer.
-   - **PDF** or **SVG**: the same lines, 1:1 in millimetres.
-3. **Add your artwork**: hide the dieline layers, export from Illustrator as PDF or PNG **using the same artboard**, then drop the file into the app. Any other picture works too: press **Unlock artwork** to move, resize and turn it with handles (on a tablet, pinch and twist). *Save PDF with artwork* gives the result at real size.
+   - **PDF**: the same lines, 1:1 in millimetres. *CutContour* and *Crease* are real spot colours that overprint, each kind of line has its own layer, and helper layers such as the safe zone never print.
+   - **SVG**: the same lines for other programs. SVG has no spot colours or overprint.
+   - **Glue areas stay free of ink**: a white shape removes the print from glue flaps, apart from a strip next to the fold so that no white line shows. Change or switch this off under *Print settings*.
+3. **Add your artwork**: hide the dieline layers, export from Illustrator as PDF or PNG **using the same artboard**, then drop the file into the app. Any other picture works too: press **Unlock artwork** to move, resize and turn it with handles (on a tablet, pinch and twist). *Save PDF with artwork* gives the result at real size, with trim and bleed boxes for the printer. The artwork in it is an RGB picture; for CMYK artwork, place the original in Illustrator with the .jsx template.
 4. **Preview in 3D**: rotate around the product, play the fold animation, change the finish (matte, satin, gloss, metallic), lighting and background, and save a high-resolution PNG. Folds are rounded, the board has its real thickness, and shadows are soft.
    - **Paper texture**: smooth, uncoated, cotton, linen, rough kraft or corrugated, as deep as you like. *My own texture* takes a black and white bump map.
 5. **Shine, foil and embossing** (optional): press *Foil*, *Spot gloss*, *Emboss* or *Deboss*, then tap the colour of your artwork that should get it. Up to six effects can be combined, for example a raised gold logo with glossy lettering on a matte box.
@@ -56,7 +59,7 @@ npm run dist:portable  # builds a single no-install .exe into release/
 - `src/projects/`: the home screen and saved packagings (IndexedDB).
 - `build/sw.js`: lets the web version open without internet. `vite.config.ts` fills in the file list for every build.
 - `src/check/`: the print check (`analyse.ts`). `src/sheet/`: nesting (`nest.ts`) and the printer's files. `src/scene/`: product family scenes.
-- `src/export/`: SVG, PDF and Illustrator (.jsx) exporters.
+- `src/export/`: SVG, PDF and Illustrator (.jsx) exporters. `pdfFile.ts` is a small PDF writer with spot colours, overprint and layers.
 - `src/three/`: 3D preview (three.js via react-three-fiber). `foldModel.ts` moves the panels and `board.ts` draws the board round them, with rounded folds. `bake.ts` stores soft shadows and shading on the flat dieline. `layers.ts` lays foil, varnish, relief and stickers over the print, `paper.ts` makes the paper textures, and `finish.ts` turns it all into materials.
 - `src/surface/`: what effects, stickers and papers there are, and picking colours from the artwork.
 - `src/video/`: video studio. `timeline.ts` holds the camera maths, `presets.ts` the ready-made moves, `render.ts` draws every frame offline and encodes it with mediabunny (WebCodecs).
