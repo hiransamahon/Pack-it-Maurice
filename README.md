@@ -27,6 +27,7 @@ https://github.com/user-attachments/assets/5e204876-4584-4049-b8c3-8d33f041796c
    - **PDF**: the same lines, 1:1 in millimetres. *CutContour* and *Crease* are real spot colours that overprint, each kind of line has its own layer, and helper layers such as the safe zone never print.
    - **SVG**: the same lines for other programs. SVG has no spot colours or overprint.
    - **Glue areas stay free of ink**: a white shape removes the print from glue flaps, apart from a strip next to the fold so that no white line shows. Change or switch this off under *Print settings*.
+   - **Grain and flute direction**: an arrow beside the template shows which way the board should run. For corrugated board (1 mm and up) the app finds the direction in which most of the walls get upright flutes, and warns when they would lie on their side. For thin board, printers want different things, so nothing is marked until you choose under *Print settings*.
 3. **Add your artwork**: hide the dieline layers, export from Illustrator as PDF or PNG **using the same artboard**, then drop the file into the app. Any other picture works too: press **Unlock artwork** to move, resize and turn it with handles (on a tablet, pinch and twist). *Save PDF with artwork* gives the result at real size, with trim and bleed boxes for the printer. The artwork in it is an RGB picture; for CMYK artwork, place the original in Illustrator with the .jsx template.
 4. **Preview in 3D**: rotate around the product, play the fold animation, change the finish (matte, satin, gloss, metallic), lighting and background, and save a high-resolution PNG. Folds are rounded, the board has its real thickness, and shadows are soft.
    - **Paper texture**: smooth, uncoated, cotton, linen, rough kraft or corrugated, as deep as you like. *My own texture* takes a black and white bump map.
@@ -41,7 +42,7 @@ https://github.com/user-attachments/assets/5e204876-4584-4049-b8c3-8d33f041796c
    - Choose the shape (16:9, 1:1, 4:5, 9:16), quality (up to 4K) and music, then **Make the video** (MP4 or WebM).
 
 7. **Check it before printing**: *Print check* looks for blurry pictures, missing bleed, stretched artwork, and text that is tiny or too close to a cut or fold, and shows where.
-8. **Plan the printing sheet**: *Sheet layout* nests as many copies as possible on A4 up to B1 or your own size, and works out how many sheets to order. It saves a PDF with a printing page and a cutting page.
+8. **Plan the printing sheet**: *Sheet layout* nests as many copies as possible on common metric sheets (A4 to B1 XL), US sheets (12 × 18 to 48 × 96 in) or your own size, and works out how many sheets to order. If a grain or flute direction is marked, every copy keeps to it, and the plan says which side of the sheet it must run along. It saves a PDF with a printing page and a cutting page.
 9. **Show products together**: once you have saved two or more packagings, *Product family scene* on the home screen puts them side by side at their true sizes, for pictures and videos.
 
 ## For developers
@@ -54,7 +55,7 @@ npm run dist     # builds the Windows installer into release/
 npm run dist:portable  # builds a single no-install .exe into release/
 ```
 
-- `src/dieline/`: templates and dieline geometry. Each template is a tree of panels joined by hinges (fold lines), which drives the cut/fold lines, the exports and the 3D fold.
+- `src/dieline/`: templates and dieline geometry. Each template is a tree of panels joined by hinges (fold lines), which drives the cut/fold lines, the exports and the 3D fold. `grain.ts` works out which way the board should run.
 - `src/design/`: designs made with Claude. `prompt.ts` writes the request, `spec.ts` reads and checks the reply, `folded.ts`, `round.ts` and `soft.ts` turn it into a dieline. Replies are plain data: sums are worked out by `expr.ts`, never run as code.
 - `src/projects/`: the home screen and saved packagings (IndexedDB).
 - `build/sw.js`: lets the web version open without internet. `vite.config.ts` fills in the file list for every build.
