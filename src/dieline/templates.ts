@@ -1,4 +1,4 @@
-import type { Panel, Params, Pt, Seg, Template } from './types'
+import type { Panel, Params, Pt, Seg, Template, ParamDef } from './types'
 
 const num = (p: Params, k: string) => Number(p[k])
 
@@ -77,18 +77,58 @@ const T_DUST: [number, number] = [0.5, 0.68]
 const T_LID: [number, number] = [0.68, 1]
 const T_TUCK: [number, number] = [0.56, 0.74]
 
-/** Front / sides / back / glue flap tube shared by tuck boxes and sleeves. */
-function tube(L: number, W: number, D: number, glueW: number, t: number) {
+/** What the typed sizes stand for. Boxes made before there was a choice are measured between the creases. */
+type Sizing = 'inside' | 'outside' | 'crease'
+const SIZING: ParamDef = {
+  key: 'sizing',
+  label: 'These sizes are',
+  type: 'select',
+  default: 'inside',
+  options: [
+    { value: 'inside', label: 'Inside: what has to fit in' },
+    { value: 'outside', label: 'Outside: the finished box' },
+    { value: 'crease', label: 'Crease to crease (no adjustment)' },
+  ],
+}
+
+/**
+ * Distances between creases for a box of the typed size. Board bends around its middle, so a wall is one thickness
+ * longer than the space inside it and one shorter than the box is outside. With closing flaps, the side flaps lie
+ * under the lids and take up some height as well.
+ */
+function between(p: Params, closes: boolean) {
+  const t = num(p, 'thickness')
+  const sizing = (p.sizing ?? 'crease') as Sizing
+  const by = { inside: t, outside: -t, crease: 0 }[sizing]
+  const [l, w, h] = [num(p, 'length'), num(p, 'width'), num(p, 'height')]
+  // The ends of a sleeve are simply cut, so its height needs no allowance.
+  const [L, W, D] = [l + by, w + by, closes ? h + (sizing === 'inside' ? 3 * t : by) : h].map((v) => Math.max(v, 3))
+  const round = (v: number) => Math.round(v * 100) / 100
+  const real = {
+    inside: [L - t, W - t, closes ? D - 3 * t : D].map(round) as [number, number, number],
+    outside: [L + t, W + t, closes ? D + t : D].map(round) as [number, number, number],
+  }
+  return { L, W, D, t, adjusted: sizing !== 'crease', real }
+}
+
+/**
+ * Front / sides / back / glue flap tube shared by tuck boxes and sleeves. When `adjusted`, the last wall is a little
+ * narrower, so that its cut edge doesn't stick out past the corner once it's glued. `drop` lowers the creases at the
+ * top and bottom of the side walls, so that their flaps lie flat under the lids.
+ */
+function tube(L: number, W: number, D: number, glueW: number, { t, adjusted, drop = 0 }: { t: number; adjusted: boolean; drop?: number }) {
   const g = glueW
-  const x = { back: g, side1: g + L, front: g + L + W, side2: g + 2 * L + W, end: g + 2 * L + 2 * W }
+  const last = adjusted ? W - Math.max(0.2, t / 2) : W
+  const x = { back: g, side1: g + L, front: g + L + W, side2: g + 2 * L + W, end: g + 2 * L + W + last }
+  const [top, foot] = [drop, D - drop]
   const front: Panel = { id: 'front', name: 'Front', kind: 'wall', poly: rect(x.front, 0, x.front + L, D) }
   const side1: Panel = {
     id: 'side1',
     name: 'Left side',
     kind: 'wall',
-    poly: rect(x.side1, 0, x.front, D),
+    poly: rect(x.side1, top, x.front, foot),
     parent: 'front',
-    hinge: [[x.front, 0], [x.front, D]],
+    hinge: [[x.front, top], [x.front, foot]],
     fold: 90,
     timing: T_WALL1,
   }
@@ -98,7 +138,7 @@ function tube(L: number, W: number, D: number, glueW: number, t: number) {
     kind: 'wall',
     poly: rect(x.back, 0, x.side1, D),
     parent: 'side1',
-    hinge: [[x.side1, 0], [x.side1, D]],
+    hinge: [[x.side1, top], [x.side1, foot]],
     fold: 90,
     timing: T_WALL2,
   }
@@ -119,13 +159,12 @@ function tube(L: number, W: number, D: number, glueW: number, t: number) {
     id: 'side2',
     name: 'Right side',
     kind: 'wall',
-    poly: rect(x.side2, 0, x.end, D),
+    poly: rect(x.side2, top, x.end, foot),
     parent: 'front',
-    hinge: [[x.side2, 0], [x.side2, D]],
+    hinge: [[x.side2, top], [x.side2, foot]],
     fold: 90,
     timing: T_CLOSE,
   }
-  void t
   return { x, panels: [front, side1, back, glue, side2] }
 }
 
@@ -238,6 +277,7 @@ const tuckEnd: Template = {
         { value: 'straight', label: 'Straight tuck (both lids on the back)' },
       ],
     },
+    SIZING,
     { key: 'length', label: 'Length (front width)', type: 'length', default: 60, min: 15, max: 600 },
     { key: 'width', label: 'Width (depth)', type: 'length', default: 40, min: 10, max: 600 },
     { key: 'height', label: 'Height', type: 'length', default: 120, min: 15, max: 800 },
@@ -267,14 +307,14 @@ const tuckEnd: Template = {
     },
   ],
   build(p) {
-    const L = num(p, 'length')
-    const W = num(p, 'width')
-    const D = num(p, 'height')
-    const t = num(p, 'thickness')
+    const { L, W, D, t, adjusted, real } = between(p, true)
     const inset = Math.max(0.5, t * 1.5)
     const tuckH = Math.min(num(p, 'tuck'), D * 0.6)
     const glueW = Math.min(num(p, 'glue'), W * 0.9)
-    const { x, panels } = tube(L, W, D, glueW, t)
+    const drop = adjusted ? t : 0
+    const { x, panels } = tube(L, W, D, glueW, { t, adjusted, drop })
+    // The tuck flap slides in behind the front, so the lid stops one thickness short of it.
+    const lid = adjusted ? W - t : W
     const [front, side1, back, , side2] = panels
 
     const win = windowHole(L, D, x.front, String(p.window), String(p.windowSize))
@@ -288,14 +328,14 @@ const tuckEnd: Template = {
 
     const out = [
       ...panels,
-      ...closure(topOn, topEdge, W, tuckH, inset, 'Top'),
-      ...closure(bottomOn, botEdge, W, tuckH, inset, 'Bottom'),
-      dust(side1, [[x.side1, 0], [x.front, 0]], dustH, inset, 'dust1t'),
-      dust(side2, [[x.side2, 0], [x.end, 0]], dustH, inset, 'dust2t'),
-      dust(side1, [[x.side1, D], [x.front, D]], dustH, inset, 'dust1b'),
-      dust(side2, [[x.side2, D], [x.end, D]], dustH, inset, 'dust2b'),
+      ...closure(topOn, topEdge, lid, tuckH, inset, 'Top'),
+      ...closure(bottomOn, botEdge, lid, tuckH, inset, 'Bottom'),
+      dust(side1, [[x.side1, drop], [x.front, drop]], dustH, inset, 'dust1t'),
+      dust(side2, [[x.side2, drop], [x.end, drop]], dustH, inset, 'dust2t'),
+      dust(side1, [[x.side1, D - drop], [x.front, D - drop]], dustH, inset, 'dust1b'),
+      dust(side2, [[x.side2, D - drop], [x.end, D - drop]], dustH, inset, 'dust2b'),
     ]
-    return { mode: 'fold', panels: out, thickness: t }
+    return { mode: 'fold', panels: out, thickness: t, real }
   },
 }
 
@@ -305,6 +345,7 @@ const sleeve: Template = {
   category: 'Sleeves',
   description: 'Open-ended wrap that slides over a tray, soap bar or another box.',
   params: [
+    SIZING,
     { key: 'length', label: 'Length (front width)', type: 'length', default: 90, min: 15, max: 600 },
     { key: 'width', label: 'Width (depth)', type: 'length', default: 25, min: 5, max: 600 },
     { key: 'height', label: 'Height', type: 'length', default: 60, min: 10, max: 800 },
@@ -312,10 +353,9 @@ const sleeve: Template = {
     { key: 'thickness', label: 'Board thickness', type: 'length', default: 0.4, min: 0.1, max: 3 },
   ],
   build(p) {
-    const W = num(p, 'width')
-    const t = num(p, 'thickness')
-    const { panels } = tube(num(p, 'length'), W, num(p, 'height'), Math.min(num(p, 'glue'), W * 0.9), t)
-    return { mode: 'fold', panels, thickness: t }
+    const { L, W, D, t, adjusted, real } = between(p, false)
+    const { panels } = tube(L, W, D, Math.min(num(p, 'glue'), W * 0.9), { t, adjusted })
+    return { mode: 'fold', panels, thickness: t, real }
   },
 }
 
@@ -387,6 +427,13 @@ const wrapLabel: Template = {
 }
 
 export const TEMPLATES: Template[] = [tuckEnd, sleeve, wrapLabel]
+
+/** Sizes as they were saved. A box from before sizes could be adjusted stays exactly the same, so its artwork still fits. */
+export const savedParams = (t: Template, saved: Params | undefined): Params => ({
+  ...defaultParams(t),
+  ...(saved && saved.sizing === undefined && t.params.some((d) => d.key === 'sizing') ? { sizing: 'crease' } : {}),
+  ...saved,
+})
 
 export const defaultParams = (t: Template): Params =>
   Object.fromEntries(t.params.map((d) => [d.key, d.default]))

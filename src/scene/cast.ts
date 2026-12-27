@@ -5,7 +5,7 @@ import type { LoadedArtwork } from '../artwork/load'
 import type { Placement } from '../artwork/placement'
 import { designTemplate } from '../design/build'
 import { computeGeometry, type DielineGeometry } from '../dieline/geometry'
-import { TEMPLATES, defaultParams } from '../dieline/templates'
+import { TEMPLATES, savedParams } from '../dieline/templates'
 import { currentStyling, getFile, type Project, type Styling } from '../projects/db'
 import { printed } from '../surface/compose'
 import { BUMP, effectSlot, stickerSlot } from '../surface/types'
@@ -48,7 +48,7 @@ const SIDE = 2048
 async function loadActor(p: Project): Promise<Actor> {
   const t = p.source ? designTemplate({ id: p.templateId, source: p.source }) : TEMPLATES.find((x) => x.id === p.templateId)
   if (!t) throw new Error('unknown shape')
-  const geom = computeGeometry(t.build({ ...defaultParams(t), ...p.params }), p.styling.bleed, p.styling.safe)
+  const geom = computeGeometry(t.build(savedParams(t, p.params)), p.styling.bleed, p.styling.safe)
   const styling = currentStyling(p)
   const open = async (slot: string) => {
     const name = p.files[slot]

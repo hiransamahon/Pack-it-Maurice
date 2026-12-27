@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { TEMPLATES, defaultParams } from './dieline/templates'
+import { TEMPLATES, defaultParams, savedParams } from './dieline/templates'
 import type { Params } from './dieline/types'
 import type { LoadedArtwork } from './artwork/load'
 import type { Placement } from './artwork/placement'
@@ -228,7 +228,7 @@ export const useStore = create<State>()(
         const p = (persisted ?? {}) as Partial<State>
         // Make sure templates added in newer versions still get their default sizes.
         const params = { ...current.params }
-        for (const t of TEMPLATES) params[t.id] = { ...defaultParams(t), ...(p.params?.[t.id] ?? {}) }
+        for (const t of TEMPLATES) params[t.id] = savedParams(t, p.params?.[t.id])
         // Designs that can no longer be read are left out rather than breaking the app.
         const designs = (p.designs ?? []).filter((d) => d?.id && typeof d.source === 'string' && designTemplate(d))
         for (const d of designs) params[d.id] = { ...defaultParams(designTemplate(d)!), ...(p.params?.[d.id] ?? {}) }

@@ -97,7 +97,7 @@ function Editor() {
       ? `flat size ${flat}`
       : geom.dieline.mode === 'wrap'
         ? `label ${flat} for Ø${fmt(Number(p.diameter))} mm ${p.container}`
-        : `${fmt(Number(p.length))} × ${fmt(Number(p.width))} × ${fmt(Number(p.height))} mm`
+        : `${fmt(Number(p.length))} × ${fmt(Number(p.width))} × ${fmt(Number(p.height))} mm ${{ inside: 'inside', outside: 'outside' }[String(p.sizing)] ?? 'crease to crease'} · board ${fmt(Number(p.thickness))} mm`
     return `${name || template.name} · ${dims} · bleed ${s.bleed} mm`
   }, [name, template, params, design, geom, s.bleed])
 
@@ -241,6 +241,14 @@ function Editor() {
             <div className="flat-size">
               Flat sheet: <strong>{fmt(geom.flat.width)} × {fmt(geom.flat.height)} mm</strong>
             </div>
+              {geom.dieline.real && (
+                <>
+                  <br />
+                  Inside: <strong>{geom.dieline.real.inside.map(fmt).join(' × ')} mm</strong>
+                  <br />
+                  Outside: <strong>{geom.dieline.real.outside.map(fmt).join(' × ')} mm</strong>
+                </>
+              )}
           </Section>
 
           <Section title="Print settings">

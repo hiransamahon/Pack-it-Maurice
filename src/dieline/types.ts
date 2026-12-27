@@ -137,6 +137,8 @@ export interface Dieline {
   problems?: string[]
   /** Board thickness in mm, used to keep inner flaps inside in 3D. */
   thickness: number
+  /** Length, width and height of the finished box, measured inside and outside. */
+  real?: { inside: [number, number, number]; outside: [number, number, number] }
 }
 
 export type ParamDef =

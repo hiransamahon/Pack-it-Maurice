@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { loadArtwork, type LoadedArtwork } from '../artwork/load'
 import { specOf } from '../design/build'
 import { iconFor } from '../design/icon'
-import { TEMPLATES, defaultParams } from '../dieline/templates'
+import { TEMPLATES, defaultParams, savedParams } from '../dieline/templates'
 import { STYLING, findTemplate, useStore } from '../store'
 import { arrange, clearCast, loadCast, newKey, useCast, type Member } from '../scene/cast'
 import { takePicture } from '../three/camera'
@@ -299,9 +299,10 @@ export async function openProject(id: string) {
   try {
     const s = useStore.getState()
     if (p.source && !s.designs.some((d) => d.id === p.templateId)) s.set({ designs: [...s.designs, { id: p.templateId, source: p.source }] })
-    if (!findTemplate(p.templateId, useStore.getState().designs)) throw new Error('its shape can no longer be read')
+    const template = findTemplate(p.templateId, useStore.getState().designs)
+    if (!template) throw new Error('its shape can no longer be read')
     const styling = currentStyling(p)
-    show({ ...p, styling })
+    show({ ...p, params: savedParams(template, p.params), styling })
     savedNames = p.files
     const loaded: Pictures = {}
     // Only what is in use: a picture whose effect or sticker is gone doesn't need opening.
@@ -417,7 +418,7 @@ async function rescueOldWork() {
     })
   }
   const t = TEMPLATES.find((x) => x.id === s.templateId)
-  if (t && (video().clips.length > 0 || JSON.stringify(s.params[t.id]) !== JSON.stringify(defaultParams(t)))) add(t.id)
+  if (t && (video().clips.length > 0 || JSON.stringify({ ...s.params[t.id], sizing: '' }) !== JSON.stringify({ ...defaultParams(t), sizing: '' }))) add(t.id)
   s.designs.forEach((d) => add(d.id))
   for (const p of old) await putProject(p)
   return old
