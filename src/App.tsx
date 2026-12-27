@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { caption, grainOf, hasGrain, isCorrugated, upright, type GrainChoice } from './dieline/grain'
 import { boundsOf, computeGeometry, inkFree, isGlued, type DielineGeometry } from './dieline/geometry'
 import { TEMPLATES, defaultParams } from './dieline/templates'
 import { specOf } from './design/build'
@@ -68,6 +69,46 @@ export default function App() {
   )
 }
 
+/** Which way the grain or flutes should run, with what that means for this shape. */
+function GrainField({ geom, choice, paper, onChange }: { geom: DielineGeometry; choice: GrainChoice; paper: string; onChange: (g: GrainChoice) => void }) {
+  const waves = isCorrugated(geom.dieline, paper)
+  const walls = useMemo(() => upright(geom.dieline), [geom])
+  const on = walls ? 'the box' : 'the template'
+  const [first, second] = walls ? ['Up and down', 'Around'] : ['Down', 'Across']
+  // Corrugated board stands up by default. For thin board nothing is marked by default, so 'auto' means different things.
+  const value = waves ? (choice === 'up' ? 'auto' : choice) : choice === 'free' ? 'auto' : choice
+  const share = Math.round((walls?.share ?? 0) * 100)
+  const lying = waves && value === 'around' && walls
+  const hint = waves
+    ? value === 'free'
+      ? 'No direction is marked, so tell the printer if the box has to carry weight.'
+      : !walls
+        ? 'An arrow on the template shows the direction.'
+        : lying
+          ? 'Most of the flutes would lie on their side. That makes a box much easier to crush.'
+          : share > 95
+            ? 'The flutes stand upright in every wall, which resists crushing best.'
+            : `The flutes stand upright in about ${share}% of the walls. That is the most this shape allows.`
+    : value === 'auto'
+      ? 'For thin board, printers want different directions. Ask yours, then choose it here to mark it on the template.'
+      : 'An arrow on the template shows the direction.'
+  return (
+    <>
+      <SelectField
+        label={caption({ axis: 'y', word: waves ? 'Flutes' : 'Grain' })}
+        value={value}
+        onChange={(v) => onChange(v as GrainChoice)}
+        options={
+          waves
+            ? [{ value: 'auto', label: `${first} ${on}${walls ? ' (strongest)' : ''}` }, { value: 'around', label: `${second} ${on}` }, { value: 'free', label: 'Leave it to the printer' }]
+            : [{ value: 'auto', label: 'Leave it to the printer' }, { value: 'up', label: `${first} ${on}` }, { value: 'around', label: `${second} ${on}` }]
+        }
+      />
+      <p className={lying ? 'small caution' : 'muted small'}>{hint}</p>
+    </>
+  )
+}
+
 function Editor() {
   const s = useStore()
   const name = useProjects((p) => p.current?.name)
@@ -89,6 +130,7 @@ function Editor() {
     }
   }, [template, params, s.bleed, s.safe])
   const bare = useMemo(() => (s.glueFree ? inkFree(geom, s.bleed, s.glueInk) : []), [geom, s.glueFree, s.bleed, s.glueInk])
+  const grain = useMemo(() => grainOf(geom.dieline, s.grain, s.paper), [geom, s.grain, s.paper])
   const problems = broken ? [broken] : (geom.dieline.problems ?? [])
 
   const title = useMemo(() => {
@@ -128,13 +170,13 @@ function Editor() {
   const exportFile = async (kind: 'jsx' | 'svg' | 'pdf' | 'print' | 'png3d') => {
     try {
       let path: string | null = null
-      if (kind === 'jsx') path = await saveFile(`${fileBase}.jsx`, buildIllustratorScript(geom, title, bare))
+      if (kind === 'jsx') path = await saveFile(`${fileBase}.jsx`, buildIllustratorScript(geom, title, bare, grain))
       if (kind === 'svg')
-        path = await saveFile(`${fileBase}.svg`, buildSvg(geom, { forExport: true, title, bare: { areas: bare, board: '#ffffff' } }))
-      if (kind === 'pdf') path = await saveFile(`${fileBase}.pdf`, buildPdf(geom, title, { bare }))
+        path = await saveFile(`${fileBase}.svg`, buildSvg(geom, { forExport: true, title, grain, bare: { areas: bare, board: '#ffffff' } }))
+      if (kind === 'pdf') path = await saveFile(`${fileBase}.pdf`, buildPdf(geom, title, { bare, grain }))
       if (kind === 'print' && s.artwork) {
         const board = (s.look === 'kraft' ? BOARD.kraft : BOARD.white).outside
-        path = await saveFile(`${fileBase}_artwork.pdf`, buildPdf(geom, title, { bare, art: composeArtwork(s.artwork.canvas, s.placement, geom.doc, s.look === 'kraft' ? board : '#ffffff', sharpSide(s.artwork, s.placement, geom.doc)) }))
+        path = await saveFile(`${fileBase}_artwork.pdf`, buildPdf(geom, title, { bare, grain, art: composeArtwork(s.artwork.canvas, s.placement, geom.doc, s.look === 'kraft' ? board : '#ffffff', sharpSide(s.artwork, s.placement, geom.doc)) }))
       }
       if (kind === 'png3d') path = await saveFile(`${fileBase}_mockup.png`, await captureImage(2))
       if (path) s.notify(`Saved ${path.split(/[\\/]/).pop()}`, 'ok', path.includes('\\') || path.includes('/') ? path : undefined)
@@ -264,6 +306,7 @@ function Editor() {
                 {s.glueFree && <LengthField label="Ink past the fold" units={s.units} valueMm={s.glueInk} minMm={0} maxMm={10} onChange={(glueInk) => s.set({ glueInk })} help="A little ink runs on round the fold, so that no white line shows at the corner." />}
               </>
             )}
+            {hasGrain(geom.dieline) && <GrainField geom={geom} choice={s.grain} paper={s.paper} onChange={(grain) => s.set({ grain })} />}
           </Section>
         </aside>
       )}
@@ -271,7 +314,7 @@ function Editor() {
       <main className={`stage view-${s.view}`} style={{ '--ar': ASPECTS[aspect].ratio } as CSSProperties}>
         {(s.view === 'split' || s.view === 'dieline') && (
           <div className="pane">
-            <DielineView geom={geom} bare={bare} />
+            <DielineView geom={geom} bare={bare} grain={grain} />
           </div>
         )}
         {s.view !== 'dieline' && (

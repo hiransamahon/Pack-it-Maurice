@@ -1,4 +1,5 @@
 import type { DielineGeometry } from '../dieline/geometry'
+import { caption, grainArrow, type Grain } from '../dieline/grain'
 import type { Pt } from '../dieline/types'
 import { FOLD_DASH, INK_FREE, LINE, SAFE_DASH } from './svg'
 
@@ -8,7 +9,7 @@ import { FOLD_DASH, INK_FREE, LINE, SAFE_DASH } from './svg'
  * which is what print shops and die-cutters expect.
  * ExtendScript is old JavaScript (ES3): no let/const, arrow functions or template strings inside.
  */
-export function buildIllustratorScript(geom: DielineGeometry, title: string, bare: Pt[][] = []): string {
+export function buildIllustratorScript(geom: DielineGeometry, title: string, bare: Pt[][] = [], grain: Grain | null = null): string {
   const { doc } = geom
   const W = doc.maxX - doc.minX
   const H = doc.maxY - doc.minY
@@ -101,6 +102,14 @@ function newLayer(name) { var l = doc.layers.add(); l.name = name; return l; }`)
     const x = (l.at[0] - doc.minX).toFixed(2)
     const y = (l.at[1] - doc.minY).toFixed(2)
     add(`label(nl, ${JSON.stringify(l.text)}, ${x}, ${y}, ${l.size.toFixed(2)}, ${c('text')}, ${l.rotate}, true);`)
+  }
+
+  if (grain) {
+    const arrow = grainArrow(doc, grain.axis, 3)
+    add(`var gr = newLayer(${JSON.stringify(LINE.grain.name)});`)
+    for (const l of arrow.lines) add(`line(gr, ${pts(l)}, false, ${c('grain')}, 0.8);`)
+    add(`label(gr, ${JSON.stringify(caption(grain))}, ${(arrow.at[0] - doc.minX).toFixed(2)}, ${(arrow.at[1] - doc.minY).toFixed(2)}, ${arrow.size}, ${c('grain')}, ${arrow.turn}, false);`)
+    add('gr.printable = false; gr.locked = true;')
   }
 
   add('var il = newLayer("Info");')

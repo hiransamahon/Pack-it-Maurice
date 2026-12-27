@@ -100,7 +100,7 @@ function repeating(source: HTMLCanvasElement, mirror: boolean): THREE.Texture {
 }
 
 /** The surface of a kind of paper. Built-in ones are made once and shared. */
-export function paperTexture(paper: Paper, own: { canvas: HTMLCanvasElement; url: string } | null, size: number): PaperTexture {
+export function paperTexture(paper: Paper, own: { canvas: HTMLCanvasElement; url: string } | null, size: number, lying = false): PaperTexture {
   if (paper === 'own') {
     if (!own) return paperTexture('smooth', null, size)
     let map = made.get('own')
@@ -124,7 +124,8 @@ export function paperTexture(paper: Paper, own: { canvas: HTMLCanvasElement; url
     }
     return { map, tile: size, depth: 0.4, shade: 0.12 }
   }
-  let map = made.get(paper)
+  const kind = lying ? `${paper}, lying` : paper
+  let map = made.get(kind)
   if (!map) {
     const h = HEIGHT[paper]()
     const c = document.createElement('canvas')
@@ -133,14 +134,14 @@ export function paperTexture(paper: Paper, own: { canvas: HTMLCanvasElement; url
     const img = x.createImageData(SIZE, SIZE)
     for (let j = 0; j < SIZE; j++)
       for (let i = 0; i < SIZE; i++) {
-        const v = Math.min(255, Math.max(0, h(i / SIZE, j / SIZE) * 255))
+        const v = Math.min(255, Math.max(0, (lying ? h(j / SIZE, i / SIZE) : h(i / SIZE, j / SIZE)) * 255))
         const k = (j * SIZE + i) * 4
         img.data[k] = img.data[k + 1] = img.data[k + 2] = v
         img.data[k + 3] = 255
       }
     x.putImageData(img, 0, 0)
     map = repeating(c, false)
-    made.set(paper, map)
+    made.set(kind, map)
   }
   return { map, ...LOOKS[paper] }
 }

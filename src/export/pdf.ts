@@ -1,4 +1,5 @@
 import { boundsOf, type DielineGeometry } from '../dieline/geometry'
+import { caption, grainArrow, type Grain } from '../dieline/grain'
 import type { Pt } from '../dieline/types'
 import { PdfFile, type Ink } from './pdfFile'
 import { FOLD_DASH, INK_FREE, LINE, SAFE_DASH } from './svg'
@@ -12,7 +13,7 @@ export const WHITE: Ink = [0, 0, 0, 0]
  * The template or the finished print file, at real size. Cut and fold lines are spot colours that overprint, and
  * everything that only helps while designing is on layers that don't print.
  */
-export function buildPdf(geom: DielineGeometry, title: string, { art, bare = [] }: { art?: HTMLCanvasElement; bare?: Pt[][] } = {}): ArrayBuffer {
+export function buildPdf(geom: DielineGeometry, title: string, { art, bare = [], grain = null }: { art?: HTMLCanvasElement; bare?: Pt[][]; grain?: Grain | null } = {}): ArrayBuffer {
   const { doc: b } = geom
   const move = (p: Pt): Pt => [p[0] - b.minX, p[1] - b.minY]
   const all = (lines: Pt[][]) => lines.map((l) => l.map(move))
@@ -32,6 +33,17 @@ export function buildPdf(geom: DielineGeometry, title: string, { art, bare = [] 
   page.layer('Fold', () => page.lines(all(geom.folds), { ink: CREASE, width: 0.5, dash: FOLD_DASH }))
   page.layer('Cut', () => page.lines(all(geom.cuts), { ink: CUT, width: 0.5 }))
   if (!art) page.layer('Panel names', () => geom.labels.forEach((l) => page.text(l.text, move(l.at), l.size, LINE.text.cmyk, { centre: true, turn: l.rotate })), false)
+  if (grain) {
+    const arrow = grainArrow(b, grain.axis, 3)
+    page.layer(
+      LINE.grain.name,
+      () => {
+        page.lines(all(arrow.lines), { ink: LINE.grain.cmyk, width: 0.8 })
+        page.text(caption(grain), move(arrow.at), arrow.size, LINE.grain.cmyk, { centre: true, turn: arrow.turn })
+      },
+      false,
+    )
+  }
   page.layer('Info', () => page.text(title, [3, 5], 2.8, LINE.text.cmyk), false)
   return pdf.save()
 }

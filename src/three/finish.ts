@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { Axis } from '../dieline/grain'
 import type { Finish, FoilStyle, Look } from '../store'
 import type { PaperChoice } from '../surface/types'
 import { LightMap, withLight } from './bake'
@@ -37,6 +38,8 @@ export interface FinishOptions extends PaperChoice, LayerInput {
   /** The artwork in its place on the artboard. */
   print: HTMLCanvasElement
   look: Look
+  /** Which way the flutes of corrugated board run on the flat sheet. */
+  flutes?: Axis
   /** Her own paper texture, if she added one. */
   bump: { canvas: HTMLCanvasElement; url: string } | null
 }
@@ -160,7 +163,7 @@ export class Packaging {
     m.userData.wants = wants
 
     const { doc } = o
-    const paper = paperTexture(o.paper, o.bump, o.paperSize)
+    const paper = paperTexture(o.paper, o.bump, o.paperSize, o.paper === 'flute' && o.flutes === 'x')
     const strength = (o.paperDepth / 50) ** 1.3
     this.relief.paperMap.value = paper.map
     this.relief.paperTiles.value.set((doc.maxX - doc.minX) / paper.tile, (doc.maxY - doc.minY) / paper.tile)

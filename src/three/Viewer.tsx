@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { useShallow } from 'zustand/react/shallow'
 import type { Placement } from '../artwork/placement'
 import type { DielineGeometry } from '../dieline/geometry'
+import { grainOf } from '../dieline/grain'
 import { isDark, useStore } from '../store'
 import { printed } from '../surface/compose'
 import { BUMP } from '../surface/types'
@@ -47,13 +48,13 @@ function usePackaging(geom: DielineGeometry) {
   const gl = useThree((s) => s.gl)
   const { placement, rough } = usePlacement()
   const print = useMemo(() => printed({ geom, look, artwork, placement, side: rough ? 1024 : 4096 }), [geom, look, artwork, placement, rough])
-  const { finish, effects, stickers, pictures, paper, paperDepth, paperSize } = useStore(
-    useShallow((s) => ({ finish: s.finish, effects: s.effects, stickers: s.stickers, pictures: s.pictures, paper: s.paper, paperDepth: s.paperDepth, paperSize: s.paperSize })),
+  const { finish, effects, stickers, pictures, paper, paperDepth, paperSize, grain } = useStore(
+    useShallow((s) => ({ finish: s.finish, effects: s.effects, stickers: s.stickers, pictures: s.pictures, paper: s.paper, paperDepth: s.paperDepth, paperSize: s.paperSize, grain: s.grain })),
   )
   const pack = useMemo(() => new Packaging(gl), [gl])
   useLayoutEffect(
-    () => pack.apply({ print, look, doc: geom.doc, finish, artwork, placement, effects, stickers, pictures, detail: DETAIL, paper, paperDepth, paperSize, bump: pictures[BUMP] ?? null }),
-    [pack, print, look, geom, finish, artwork, placement, effects, stickers, pictures, paper, paperDepth, paperSize],
+    () => pack.apply({ print, look, doc: geom.doc, finish, artwork, placement, effects, stickers, pictures, detail: DETAIL, paper, paperDepth, paperSize, flutes: grainOf(geom.dieline, grain, paper)?.axis, bump: pictures[BUMP] ?? null }),
+    [pack, print, look, geom, finish, artwork, placement, effects, stickers, pictures, paper, paperDepth, paperSize, grain],
   )
   useEffect(() => () => pack.dispose(), [pack])
   const bare = useStore((s) => s.glueFree && s.artwork !== null)

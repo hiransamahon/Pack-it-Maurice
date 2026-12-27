@@ -1,5 +1,6 @@
 import type { Mark } from '../check/analyse'
 import type { DielineGeometry } from '../dieline/geometry'
+import { caption, grainArrow, type Grain } from '../dieline/grain'
 import type { Pt } from '../dieline/types'
 
 export const LINE = {
@@ -9,6 +10,7 @@ export const LINE = {
   safe: { name: 'Safe zone', color: '#F39800', cmyk: [0, 45, 100, 0] as const },
   glue: { name: 'Glue', color: '#8C8C8C', cmyk: [0, 0, 0, 45] as const },
   guide: { name: 'Guides', color: '#7B61FF', cmyk: [60, 60, 0, 0] as const },
+  grain: { name: 'Grain direction', color: '#0B7A75', cmyk: [85, 20, 45, 25] as const },
   text: { color: '#6B625A', cmyk: [0, 0, 0, 60] as const },
 }
 /** Name of the layer that keeps glue areas clean. */
@@ -30,7 +32,9 @@ export interface SvgOptions {
   marks?: Mark[]
   /** Glue areas that stay free of ink, and the colour of the bare board there. */
   bare?: { areas: Pt[][]; board: string }
-  hidden?: Partial<Record<'cut' | 'fold' | 'bleed' | 'safe' | 'glue' | 'labels' | 'guides', boolean>>
+  /** Which way the grain or flutes run, shown with an arrow in the margin. */
+  grain?: Grain | null
+  hidden?: Partial<Record<'cut' | 'fold' | 'bleed' | 'safe' | 'glue' | 'labels' | 'guides' | 'grain', boolean>>
 }
 
 export function buildSvg(geom: DielineGeometry, opts: SvgOptions): string {
@@ -87,6 +91,13 @@ export function buildSvg(geom: DielineGeometry, opts: SvgOptions): string {
     })
     .join('')
 
+  const arrow = opts.grain && grainArrow(doc, opts.grain.axis, 3)
+  const grain =
+    opts.grain && arrow
+      ? `<path d="${arrow.lines.map((l) => pathD(l, false)).join('')}" fill="none" stroke="${LINE.grain.color}" ${sw(0.3, 2)} stroke-linecap="round" stroke-linejoin="round"/>` +
+        `<text x="${r(arrow.at[0])}" y="${r(arrow.at[1])}" font-size="${arrow.size}" text-anchor="middle" fill="${LINE.grain.color}" font-family="Arial, sans-serif"${arrow.turn ? ` transform="rotate(${arrow.turn} ${r(arrow.at[0])} ${r(arrow.at[1])})"` : ''}>${caption(opts.grain)}</text>`
+      : ''
+
   const info = opts.title
     ? `<text x="${r(doc.minX + 3)}" y="${r(doc.minY + 5)}" font-size="3" fill="${LINE.text.color}" font-family="Arial, sans-serif">${esc(opts.title)}</text>`
     : ''
@@ -113,6 +124,7 @@ export function buildSvg(geom: DielineGeometry, opts: SvgOptions): string {
     layer('Fold', 'Fold', folds, hid.fold) +
     layer('Cut', 'Cut', cuts, hid.cut) +
     layer('Panel_names', 'Panel names', labels, hid.labels) +
+    (grain ? layer('Grain_direction', LINE.grain.name, grain, hid.grain) : '') +
     layer('Info', 'Info', info) +
     marks +
     `</svg>`

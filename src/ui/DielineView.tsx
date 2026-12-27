@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { boardSize, onBoard, rotate } from '../artwork/placement'
 import type { DielineGeometry } from '../dieline/geometry'
+import type { Grain } from '../dieline/grain'
 import type { Pt } from '../dieline/types'
 import { buildSvg, LINE } from '../export/svg'
 import { useStore, type LayerKey } from '../store'
@@ -22,7 +23,7 @@ const CHIPS: { key: LayerKey; label: string; color: string }[] = [
 const PADDING = 24 // the same as .dieline-sheet in styles.css
 
 /** Flat dieline with pan (drag) and zoom (scroll, or two fingers). */
-function DielineView({ geom, bare }: { geom: DielineGeometry; bare: Pt[][] }) {
+function DielineView({ geom, bare, grain }: { geom: DielineGeometry; bare: Pt[][]; grain: Grain | null }) {
   const hidden = useStore((s) => s.hiddenLayers)
   const toggle = useStore((s) => s.toggleLayer)
   const artwork = useStore((s) => s.artwork)
@@ -45,7 +46,7 @@ function DielineView({ geom, bare }: { geom: DielineGeometry; bare: Pt[][] }) {
   // Only worth showing where there is ink to keep away.
   const board = useStore((s) => (s.look === 'kraft' ? BOARD.kraft : BOARD.white).outside)
   const inked = artwork !== null && showArt
-  const svg = useMemo(() => buildSvg(geom, { forExport: false, hidden, marks, bare: inked ? { areas: bare, board } : undefined }), [geom, hidden, marks, bare, board, inked])
+  const svg = useMemo(() => buildSvg(geom, { forExport: false, hidden, marks, grain, bare: inked ? { areas: bare, board } : undefined }), [geom, hidden, marks, bare, board, inked, grain])
   const { doc } = geom
   const { w: W, h: H } = boardSize(doc)
   const frame = `${doc.minX} ${doc.minY} ${W} ${H}`
@@ -203,7 +204,7 @@ function DielineView({ geom, bare }: { geom: DielineGeometry; bare: Pt[][] }) {
         )
       )}
       <div className="chips">
-        {CHIPS.map((c) => (
+        {(grain ? [...CHIPS, { key: 'grain' as LayerKey, label: grain.word, color: LINE.grain.color }] : CHIPS).map((c) => (
           <button
             key={c.key}
             className={`chip ${hidden[c.key] ? 'off' : ''}`}

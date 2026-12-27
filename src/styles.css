@@ -265,6 +265,11 @@ select {
   background: #fff;
   outline: none;
 }
+.small.caution {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #a5480a;
+}
 .flat-size {
   margin-top: 4px;
   padding: 8px 10px;
@@ -1690,6 +1695,9 @@ button.finding:hover {
 }
 .result strong {
   font-size: 18px;
+}
+.sheet-side .segmented {
+  margin: 4px 0 12px;
 }
 .sheet-side table {
   width: 100%;

@@ -1,5 +1,6 @@
 import type { Placement } from '../artwork/placement'
 import type { Member } from '../scene/cast'
+import type { GrainChoice } from '../dieline/grain'
 import type { Params } from '../dieline/types'
 import type { FoilStyle, Finish, Lighting, Look, Relief } from '../store'
 import { FIRST_EFFECT, type Effect, type PaperChoice, type Sticker } from '../surface/types'
@@ -12,6 +13,7 @@ export interface Styling extends PaperChoice {
   safe: number
   glueFree: boolean
   glueInk: number
+  grain: GrainChoice
   look: Look
   finish: Finish
   lighting: Lighting
@@ -21,7 +23,7 @@ export interface Styling extends PaperChoice {
 }
 
 /** How styling was saved up to version 0.5: with one effect, no stickers and no paper texture. */
-export type OldStyling = Omit<Styling, 'effects' | 'stickers' | 'glueFree' | 'glueInk' | keyof PaperChoice> & Partial<Styling> & { foilStyle?: FoilStyle; relief?: Relief }
+export type OldStyling = Omit<Styling, 'effects' | 'stickers' | 'glueFree' | 'glueInk' | 'grain' | keyof PaperChoice> & Partial<Styling> & { foilStyle?: FoilStyle; relief?: Relief }
 
 export interface VideoSettings {
   clips: Clip[]
@@ -64,7 +66,7 @@ export interface Project {
 export function currentStyling(p: Pick<Project, 'styling' | 'files'>): Styling {
   const { foilStyle, relief, ...s } = p.styling
   const old: Effect[] = p.files.foil ? [{ id: FIRST_EFFECT, foil: foilStyle ?? 'gold', relief: relief ?? 'flat', from: 'file', colour: '#000000', reach: 18 }] : []
-  return { ...s, effects: s.effects ?? old, stickers: s.stickers ?? [], paper: s.paper ?? 'smooth', paperDepth: s.paperDepth ?? 50, paperSize: s.paperSize ?? 25, glueFree: s.glueFree ?? true, glueInk: s.glueInk ?? 2 }
+  return { ...s, effects: s.effects ?? old, stickers: s.stickers ?? [], paper: s.paper ?? 'smooth', paperDepth: s.paperDepth ?? 50, paperSize: s.paperSize ?? 25, glueFree: s.glueFree ?? true, glueInk: s.glueInk ?? 2, grain: s.grain ?? 'auto' }
 }
 
 /*

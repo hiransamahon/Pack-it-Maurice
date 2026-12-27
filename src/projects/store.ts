@@ -50,7 +50,7 @@ const video = (): VideoSettings => {
 }
 const styling = (): Styling => {
   const s = useStore.getState()
-  return { bleed: s.bleed, safe: s.safe, glueFree: s.glueFree, glueInk: s.glueInk, look: s.look, finish: s.finish, lighting: s.lighting, backdrop: s.backdrop, paper: s.paper, paperDepth: s.paperDepth, paperSize: s.paperSize, effects: s.effects, stickers: s.stickers }
+  return { bleed: s.bleed, safe: s.safe, glueFree: s.glueFree, glueInk: s.glueInk, grain: s.grain, look: s.look, finish: s.finish, lighting: s.lighting, backdrop: s.backdrop, paper: s.paper, paperDepth: s.paperDepth, paperSize: s.paperSize, effects: s.effects, stickers: s.stickers }
 }
 
 function snapshot(): Omit<Project, 'id' | 'name' | 'created' | 'updated' | 'thumb' | 'files'> {
@@ -429,7 +429,7 @@ export async function startUp() {
   if (started) return
   started = true
   useStore.subscribe((now, before) => {
-    const same = (['templateId', 'bleed', 'safe', 'glueFree', 'glueInk', 'look', 'finish', 'lighting', 'backdrop', 'artwork', 'placement', 'paper', 'paperDepth', 'paperSize', 'effects', 'stickers', 'pictures', 'scene'] as const).every((k) => now[k] === before[k])
+    const same = (['templateId', 'bleed', 'safe', 'glueFree', 'glueInk', 'grain', 'look', 'finish', 'lighting', 'backdrop', 'artwork', 'placement', 'paper', 'paperDepth', 'paperSize', 'effects', 'stickers', 'pictures', 'scene'] as const).every((k) => now[k] === before[k])
     // Coming back to the 3D view after working on the dieline alone.
     if (pictureDue && now.view !== before.view && now.view !== 'dieline' && !loading) {
       clearTimeout(timer)

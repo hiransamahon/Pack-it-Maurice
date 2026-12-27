@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { TEMPLATES, defaultParams, savedParams } from './dieline/templates'
+import type { GrainChoice } from './dieline/grain'
 import type { Params } from './dieline/types'
 import type { LoadedArtwork } from './artwork/load'
 import type { Placement } from './artwork/placement'
@@ -17,14 +18,14 @@ export type Lighting = 'studio' | 'soft' | 'dramatic' | 'golden'
 /** A hex colour, or 'transparent'. */
 export type Backdrop = string
 export type ViewMode = 'split' | 'dieline' | '3d' | 'video'
-export type LayerKey = 'cut' | 'fold' | 'bleed' | 'safe' | 'glue' | 'labels' | 'guides'
+export type LayerKey = 'cut' | 'fold' | 'bleed' | 'safe' | 'glue' | 'labels' | 'guides' | 'grain'
 export type FoilStyle = 'gold' | 'silver' | 'rose' | 'copper' | 'holo' | 'spot' | 'dull' | 'none'
 export type Relief = 'flat' | 'raised' | 'pressed'
 
 export const DEFAULT_BACKDROP = '#eef5fc'
 
 /** How a new packaging looks to begin with. */
-export const STYLING = { bleed: 3, safe: 3, glueFree: true, glueInk: 2, look: 'names', finish: 'satin', lighting: 'studio', backdrop: DEFAULT_BACKDROP, paper: 'smooth' as Paper, paperDepth: 50, paperSize: 25, effects: [] as Effect[], stickers: [] as Sticker[] } as const
+export const STYLING = { bleed: 3, safe: 3, glueFree: true, glueInk: 2, grain: 'auto' as GrainChoice, look: 'names', finish: 'satin', lighting: 'studio', backdrop: DEFAULT_BACKDROP, paper: 'smooth' as Paper, paperDepth: 50, paperSize: 25, effects: [] as Effect[], stickers: [] as Sticker[] } as const
 
 /** What she is asking Claude for. Kept between visits, because she leaves the app to talk to Claude. */
 export interface Idea {
@@ -61,6 +62,8 @@ interface State extends PaperChoice {
   /** Keep glue areas free of ink and varnish, apart from a strip of `glueInk` mm next to the fold. */
   glueFree: boolean
   glueInk: number
+  /** Which way the grain or flutes of the board should run. */
+  grain: GrainChoice
   look: Look
   finish: Finish
   lighting: Lighting
@@ -219,6 +222,7 @@ export const useStore = create<State>()(
           safe: s.safe,
           glueFree: s.glueFree,
           glueInk: s.glueInk,
+          grain: s.grain,
           look: s.look,
           finish: s.finish,
           lighting: s.lighting,

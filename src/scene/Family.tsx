@@ -9,6 +9,7 @@ import { Packaging } from '../three/finish'
 import type { BuiltModel } from '../three/foldModel'
 import { productModel } from '../three/product'
 import { useCast, type Actor, type Member } from './cast'
+import { grainOf } from '../dieline/grain'
 
 const FLOOR = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
 
@@ -116,7 +117,7 @@ function Standing({ member: m, actor, onDrag }: { member: Member; actor: Actor; 
   const { model, dispose } = useMemo(() => {
     const made = new Packaging(gl)
     const { styling, print, artwork, placement, pictures } = actor
-    made.apply({ ...styling, print, artwork, placement, pictures, doc: actor.geom.doc, detail: 1024, bump: pictures[BUMP] ?? null })
+    made.apply({ ...styling, print, artwork, placement, pictures, doc: actor.geom.doc, detail: 1024, flutes: grainOf(actor.geom.dieline, styling.grain, styling.paper)?.axis, bump: pictures[BUMP] ?? null })
     const model = productModel(actor.geom, styling.glueFree && artwork ? made.materials : made.inked)
     model.setFold(1)
     return { model, dispose: () => [model, made].forEach((x) => x.dispose()) }
