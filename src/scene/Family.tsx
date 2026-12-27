@@ -117,7 +117,7 @@ function Standing({ member: m, actor, onDrag }: { member: Member; actor: Actor; 
     const made = new Packaging(gl)
     const { styling, print, artwork, placement, pictures } = actor
     made.apply({ ...styling, print, artwork, placement, pictures, doc: actor.geom.doc, detail: 1024, bump: pictures[BUMP] ?? null })
-    const model = productModel(actor.geom, made.materials)
+    const model = productModel(actor.geom, styling.glueFree && artwork ? made.materials : made.inked)
     model.setFold(1)
     return { model, dispose: () => [model, made].forEach((x) => x.dispose()) }
   }, [actor, gl])

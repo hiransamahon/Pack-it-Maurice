@@ -115,6 +115,34 @@ export function chain(segs: Seg[]): Pt[][] {
 const toClip = (poly: Pt[]) => poly.map(([x, y]) => ({ X: Math.round(x * SCALE), Y: Math.round(y * SCALE) }))
 const fromClip = (path: { X: number; Y: number }[]): Pt[] => path.map((p) => [p.X / SCALE, p.Y / SCALE])
 
+function without(a: Pt[][], b: Pt[][]): Pt[][] {
+  const c = new ClipperLib.Clipper()
+  c.AddPaths(a.map(toClip), ClipperLib.PolyType.ptSubject, true)
+  if (b.length) c.AddPaths(b.map(toClip), ClipperLib.PolyType.ptClip, true)
+  const solution = new ClipperLib.Paths()
+  c.Execute(ClipperLib.ClipType.ctDifference, solution, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero)
+  return solution.map(fromClip)
+}
+
+/** The seams of a pouch are welded from the inside, so only other packaging needs clean board for its glue. */
+export const isGlued = (geom: Pick<DielineGeometry, 'glue' | 'dieline'>) => geom.glue.length > 0 && geom.dieline.soft?.style !== 'pouch'
+
+/**
+ * Areas that get glue on the printed side, and so must stay free of ink and varnish. The print runs on past the fold
+ * by `past` mm, or a white line would show at the corner. Outside the cut line, neighbours keep their own bleed.
+ */
+export function inkFree(geom: Pick<DielineGeometry, 'glue' | 'dieline' | 'outline'>, bleed: number, past: number): Pt[][] {
+  const { dieline, outline } = geom
+  if (!isGlued(geom)) return []
+  // Joining them first also makes sure that all outlines run the same way round.
+  const glue = union(geom.glue)
+  const rest = without(union(dieline.panels.map((p) => p.poly)), glue)
+  const inside = without(glue, past > 0 ? offset(rest, past) : rest)
+  const beyond = without(without(offset(glue, bleed + 1), outline), offset(rest, Math.max(bleed, past)))
+  return union([...inside, ...beyond]).filter((p) => Math.abs(area(p)) > 0.5)
+}
+const area = (p: Pt[]) => p.reduce((s, q, i) => s + q[0] * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * q[1], 0) / 2
+
 function union(polys: Pt[][]): Pt[][] {
   const c = new ClipperLib.Clipper()
   c.AddPaths(polys.map(toClip), ClipperLib.PolyType.ptSubject, true)

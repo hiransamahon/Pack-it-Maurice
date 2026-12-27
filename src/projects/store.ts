@@ -50,7 +50,7 @@ const video = (): VideoSettings => {
 }
 const styling = (): Styling => {
   const s = useStore.getState()
-  return { bleed: s.bleed, safe: s.safe, look: s.look, finish: s.finish, lighting: s.lighting, backdrop: s.backdrop, paper: s.paper, paperDepth: s.paperDepth, paperSize: s.paperSize, effects: s.effects, stickers: s.stickers }
+  return { bleed: s.bleed, safe: s.safe, glueFree: s.glueFree, glueInk: s.glueInk, look: s.look, finish: s.finish, lighting: s.lighting, backdrop: s.backdrop, paper: s.paper, paperDepth: s.paperDepth, paperSize: s.paperSize, effects: s.effects, stickers: s.stickers }
 }
 
 function snapshot(): Omit<Project, 'id' | 'name' | 'created' | 'updated' | 'thumb' | 'files'> {
@@ -198,7 +198,7 @@ export async function startProject(templateId: string, keep = false) {
   const t = findTemplate(templateId, s.designs)
   if (!t) return
   loading = true
-  show({ templateId, params: defaultParams(t), styling: { ...STYLING, bleed: s.bleed, safe: s.safe }, video: { ...video(), clips: [] } })
+  show({ templateId, params: defaultParams(t), styling: { ...STYLING, bleed: s.bleed, safe: s.safe, glueFree: s.glueFree, glueInk: s.glueInk }, video: { ...video(), clips: [] } })
   savedFiles = {}
   savedNames = { artwork: null }
   changed = false
@@ -429,7 +429,7 @@ export async function startUp() {
   if (started) return
   started = true
   useStore.subscribe((now, before) => {
-    const same = (['templateId', 'bleed', 'safe', 'look', 'finish', 'lighting', 'backdrop', 'artwork', 'placement', 'paper', 'paperDepth', 'paperSize', 'effects', 'stickers', 'pictures', 'scene'] as const).every((k) => now[k] === before[k])
+    const same = (['templateId', 'bleed', 'safe', 'glueFree', 'glueInk', 'look', 'finish', 'lighting', 'backdrop', 'artwork', 'placement', 'paper', 'paperDepth', 'paperSize', 'effects', 'stickers', 'pictures', 'scene'] as const).every((k) => now[k] === before[k])
     // Coming back to the 3D view after working on the dieline alone.
     if (pictureDue && now.view !== before.view && now.view !== 'dieline' && !loading) {
       clearTimeout(timer)

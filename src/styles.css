@@ -1194,6 +1194,9 @@ input[type='range'] {
   font-size: 13px;
   cursor: pointer;
 }
+.check + .field {
+  margin-top: 14px;
+}
 .check input {
   width: 16px;
   height: 16px;

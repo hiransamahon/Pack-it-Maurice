@@ -163,6 +163,8 @@ function mesh(plate: Plate): Mesh2 {
 
 export interface BoardMaterials {
   outside: THREE.Material
+  /** The printed side of glue flaps, which may have to stay free of ink. */
+  glue: THREE.Material
   inside: THREE.Material
   /** The cut edge, where the core of the board shows. */
   edge: THREE.Material
@@ -186,6 +188,7 @@ export function buildBoard(plates: Plate[], doc: Bounds, thickness: number, mate
   const make = (n: number) => new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage) as THREE.BufferAttribute
   const uv = new Float32Array(count * 2)
   const index: number[] = []
+  const flaps: number[] = []
   const first: number[] = []
   let base = 0
   for (const [k, part] of parts.entries()) {
@@ -195,11 +198,16 @@ export function buildBoard(plates: Plate[], doc: Bounds, thickness: number, mate
       uv[(base + i) * 2] = (x + origin[0] - doc.minX) / (doc.maxX - doc.minX)
       uv[(base + i) * 2 + 1] = 1 - (-(y + origin[1]) - doc.minY) / (doc.maxY - doc.minY)
     })
-    for (const i of part.index) index.push(base + i)
+    for (let i = 0; i < part.index.length; i += 3) {
+      const t = part.index.slice(i, i + 3)
+      // Ink runs on round the fold, so only the flat part of a glue flap is bare.
+      const bare = plates[k].panel.kind === 'glue' && t.every((q) => part.pulls[q].length === 0)
+      ;(bare ? flaps : index).push(...t.map((q) => base + q))
+    }
     base += part.points.length
   }
 
-  const surface = () => {
+  const surface = (index: number[]) => {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', make(count))
     g.setAttribute('normal', make(count))
@@ -207,8 +215,11 @@ export function buildBoard(plates: Plate[], doc: Bounds, thickness: number, mate
     g.setIndex(index)
     return g
   }
-  const outer = surface()
-  const inner = surface()
+  const outer = surface(index)
+  const inner = surface([...index, ...flaps])
+  const glue = surface(flaps)
+  glue.setAttribute('position', outer.attributes.position)
+  glue.setAttribute('normal', outer.attributes.normal)
   const edge = new THREE.BufferGeometry()
   edge.setAttribute('position', make(rims * 4))
   edge.setAttribute('normal', make(rims * 4))
@@ -285,7 +296,7 @@ export function buildBoard(plates: Plate[], doc: Bounds, thickness: number, mate
         r += 12
       }
     }
-    for (const g of [outer, inner, edge]) {
+    for (const g of [outer, inner, edge, glue]) {
       g.attributes.position.needsUpdate = true
       g.attributes.normal.needsUpdate = true
       g.boundingBox = null
@@ -295,11 +306,11 @@ export function buildBoard(plates: Plate[], doc: Bounds, thickness: number, mate
   // Both sides share their normals; the plain side is simply seen from behind.
   inner.setAttribute('normal', outer.attributes.normal)
 
-  const meshes = [new THREE.Mesh(outer, materials.outside), new THREE.Mesh(inner, materials.inside), new THREE.Mesh(edge, materials.edge)]
+  const meshes = [new THREE.Mesh(outer, materials.outside), new THREE.Mesh(inner, materials.inside), new THREE.Mesh(edge, materials.edge), new THREE.Mesh(glue, materials.glue)]
   for (const m of meshes) {
     m.castShadow = true
     m.frustumCulled = false
   }
-  meshes[0].userData.lit = meshes[1].userData.lit = true
-  return { meshes, update, dispose: () => [outer, inner, edge].forEach((g) => g.dispose()) }
+  meshes[0].userData.lit = meshes[1].userData.lit = meshes[3].userData.lit = true
+  return { meshes, update, dispose: () => [outer, inner, edge, glue].forEach((g) => g.dispose()) }
 }

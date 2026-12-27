@@ -11,6 +11,8 @@ export const LINE = {
   guide: { name: 'Guides', color: '#7B61FF', cmyk: [60, 60, 0, 0] as const },
   text: { color: '#6B625A', cmyk: [0, 0, 0, 60] as const },
 }
+/** Name of the layer that keeps glue areas clean. */
+export const INK_FREE = 'No ink or varnish (glue)'
 export const FOLD_DASH = [3, 1.5]
 export const SAFE_DASH = [1.2, 1]
 
@@ -26,6 +28,8 @@ export interface SvgOptions {
   title?: string
   /** Spots to point out, from the print check. Only for the screen. */
   marks?: Mark[]
+  /** Glue areas that stay free of ink, and the colour of the bare board there. */
+  bare?: { areas: Pt[][]; board: string }
   hidden?: Partial<Record<'cut' | 'fold' | 'bleed' | 'safe' | 'glue' | 'labels' | 'guides', boolean>>
 }
 
@@ -101,6 +105,7 @@ export function buildSvg(geom: DielineGeometry, opts: SvgOptions): string {
     `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" ${size} viewBox="${r(doc.minX)} ${r(doc.minY)} ${r(W)} ${r(H)}">` +
     (opts.forExport ? layer('Artwork', 'Artwork', '') : '') +
     (opts.forExport ? layer('Foil_or_spot_finish', 'Foil or spot finish', '') : '') +
+    (opts.bare?.areas.length ? layer('No_ink', INK_FREE, `<path d="${opts.bare.areas.map((g) => pathD(g, true)).join('')}" fill="${opts.forExport ? '#fff' : opts.bare.board}"/>`) : '') +
     layer('Glue', 'Glue', glue, hid.glue) +
     layer('Bleed', 'Bleed', bleed, hid.bleed) +
     layer('Safe_zone', 'Safe zone', safe, hid.safe) +

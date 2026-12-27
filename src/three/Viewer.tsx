@@ -56,7 +56,8 @@ function usePackaging(geom: DielineGeometry) {
     [pack, print, look, geom, finish, artwork, placement, effects, stickers, pictures, paper, paperDepth, paperSize],
   )
   useEffect(() => () => pack.dispose(), [pack])
-  return pack.materials
+  const bare = useStore((s) => s.glueFree && s.artwork !== null)
+  return bare ? pack.materials : pack.inked
 }
 
 function Product({ geom, onSize }: { geom: DielineGeometry; onSize: (v: THREE.Vector3) => void }) {

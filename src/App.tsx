@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { boundsOf, computeGeometry, type DielineGeometry } from './dieline/geometry'
+import { boundsOf, computeGeometry, inkFree, isGlued, type DielineGeometry } from './dieline/geometry'
 import { TEMPLATES, defaultParams } from './dieline/templates'
 import { specOf } from './design/build'
 import { DescribeDialog } from './design/DescribeDialog'
@@ -88,6 +88,7 @@ function Editor() {
       return { geom: fallback, broken: (err as Error).message }
     }
   }, [template, params, s.bleed, s.safe])
+  const bare = useMemo(() => (s.glueFree ? inkFree(geom, s.bleed, s.glueInk) : []), [geom, s.glueFree, s.bleed, s.glueInk])
   const problems = broken ? [broken] : (geom.dieline.problems ?? [])
 
   const title = useMemo(() => {
@@ -127,13 +128,13 @@ function Editor() {
   const exportFile = async (kind: 'jsx' | 'svg' | 'pdf' | 'print' | 'png3d') => {
     try {
       let path: string | null = null
-      if (kind === 'jsx') path = await saveFile(`${fileBase}.jsx`, buildIllustratorScript(geom, title))
+      if (kind === 'jsx') path = await saveFile(`${fileBase}.jsx`, buildIllustratorScript(geom, title, bare))
       if (kind === 'svg')
-        path = await saveFile(`${fileBase}.svg`, buildSvg(geom, { forExport: true, title }))
-      if (kind === 'pdf') path = await saveFile(`${fileBase}.pdf`, buildPdf(geom, title))
+        path = await saveFile(`${fileBase}.svg`, buildSvg(geom, { forExport: true, title, bare: { areas: bare, board: '#ffffff' } }))
+      if (kind === 'pdf') path = await saveFile(`${fileBase}.pdf`, buildPdf(geom, title, { bare }))
       if (kind === 'print' && s.artwork) {
         const board = (s.look === 'kraft' ? BOARD.kraft : BOARD.white).outside
-        path = await saveFile(`${fileBase}_artwork.pdf`, buildPdf(geom, title, composeArtwork(s.artwork.canvas, s.placement, geom.doc, s.look === 'kraft' ? board : '#ffffff', sharpSide(s.artwork, s.placement, geom.doc))))
+        path = await saveFile(`${fileBase}_artwork.pdf`, buildPdf(geom, title, { bare, art: composeArtwork(s.artwork.canvas, s.placement, geom.doc, s.look === 'kraft' ? board : '#ffffff', sharpSide(s.artwork, s.placement, geom.doc)) }))
       }
       if (kind === 'png3d') path = await saveFile(`${fileBase}_mockup.png`, await captureImage(2))
       if (path) s.notify(`Saved ${path.split(/[\\/]/).pop()}`, 'ok', path.includes('\\') || path.includes('/') ? path : undefined)
@@ -240,7 +241,6 @@ function Editor() {
             )}
             <div className="flat-size">
               Flat sheet: <strong>{fmt(geom.flat.width)} × {fmt(geom.flat.height)} mm</strong>
-            </div>
               {geom.dieline.real && (
                 <>
                   <br />
@@ -249,11 +249,21 @@ function Editor() {
                   Outside: <strong>{geom.dieline.real.outside.map(fmt).join(' × ')} mm</strong>
                 </>
               )}
+            </div>
           </Section>
 
           <Section title="Print settings">
             <LengthField label="Bleed" units={s.units} valueMm={s.bleed} minMm={0} maxMm={10} onChange={(bleed) => s.set({ bleed })} help="Artwork must extend this far past the cut line." />
             <LengthField label="Safe zone" units={s.units} valueMm={s.safe} minMm={0} maxMm={15} onChange={(safe) => s.set({ safe })} help="Keep text and logos inside this margin." />
+            {isGlued(geom) && (
+              <>
+                <label className="check">
+                  <input type="checkbox" checked={s.glueFree} onChange={(e) => s.set({ glueFree: e.target.checked })} />
+                  Keep glue areas free of ink
+                </label>
+                {s.glueFree && <LengthField label="Ink past the fold" units={s.units} valueMm={s.glueInk} minMm={0} maxMm={10} onChange={(glueInk) => s.set({ glueInk })} help="A little ink runs on round the fold, so that no white line shows at the corner." />}
+              </>
+            )}
           </Section>
         </aside>
       )}
@@ -261,7 +271,7 @@ function Editor() {
       <main className={`stage view-${s.view}`} style={{ '--ar': ASPECTS[aspect].ratio } as CSSProperties}>
         {(s.view === 'split' || s.view === 'dieline') && (
           <div className="pane">
-            <DielineView geom={geom} />
+            <DielineView geom={geom} bare={bare} />
           </div>
         )}
         {s.view !== 'dieline' && (
@@ -367,7 +377,7 @@ function Editor() {
       )}
 
       <ExportDialog />
-      {planning && <SheetDialog geom={geom} name={name || template.name} onClose={() => setPlanning(false)} />}
+      {planning && <SheetDialog geom={geom} bare={bare} name={name || template.name} onClose={() => setPlanning(false)} />}
     </div>
   )
 }

@@ -63,7 +63,7 @@ async function loadActor(p: Project): Promise<Actor> {
   for (const slot of [BUMP, ...styling.effects.map((e) => effectSlot(e.id)), ...styling.stickers.map((s) => stickerSlot(s.id))]) pictures[slot] = (await open(slot)) ?? undefined
   const placement = p.placement ?? null
   const plain = new THREE.MeshBasicMaterial()
-  const model = productModel(geom, { outside: plain, inside: plain, edge: plain })
+  const model = productModel(geom, { outside: plain, glue: plain, inside: plain, edge: plain })
   const size = model.size.clone()
   model.dispose()
   plain.dispose()

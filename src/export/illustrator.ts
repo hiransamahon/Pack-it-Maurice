@@ -1,6 +1,6 @@
 import type { DielineGeometry } from '../dieline/geometry'
 import type { Pt } from '../dieline/types'
-import { FOLD_DASH, LINE, SAFE_DASH } from './svg'
+import { FOLD_DASH, INK_FREE, LINE, SAFE_DASH } from './svg'
 
 /**
  * Builds an Illustrator script (.jsx). Running it in Illustrator (File › Scripts › Other Script…)
@@ -8,7 +8,7 @@ import { FOLD_DASH, LINE, SAFE_DASH } from './svg'
  * which is what print shops and die-cutters expect.
  * ExtendScript is old JavaScript (ES3): no let/const, arrow functions or template strings inside.
  */
-export function buildIllustratorScript(geom: DielineGeometry, title: string): string {
+export function buildIllustratorScript(geom: DielineGeometry, title: string, bare: Pt[][] = []): string {
   const { doc } = geom
   const W = doc.maxX - doc.minX
   const H = doc.maxY - doc.minY
@@ -38,6 +38,7 @@ function line(layer, p, closed, color, widthPt, dashes) {
   it.filled = false; it.stroked = true; it.strokeColor = color; it.strokeWidth = widthPt;
   if (dashes) it.strokeDashes = dashes; return it;
 }
+function tool(it) { try { it.strokeOverprint = true; } catch (e) {} return it; }
 function area(layer, p, color, opacity) {
   var it = layer.pathItems.add(); it.setEntirePath(conv(p)); it.closed = true;
   it.stroked = false; it.filled = true; it.fillColor = color; it.opacity = opacity; return it;
@@ -62,6 +63,13 @@ function newLayer(name) { var l = doc.layers.add(); l.name = name; return l; }`)
   // Empty layer for foil, spot gloss or embossing: black shapes here become the finish in the 3D preview.
   add('var foil = newLayer("Foil or spot finish");')
 
+  // White shapes above the artwork: they remove the ink below, and show the printer where varnish must stay away.
+  if (bare.length) {
+    add(`var nk = newLayer(${JSON.stringify(INK_FREE)});`)
+    for (const g of bare) add(`area(nk, ${pts(g)}, cmyk(0, 0, 0, 0), 100).fillOverprint = false;`)
+    add('nk.locked = true;')
+  }
+
   add('var gl = newLayer("Glue");')
   for (const g of geom.glue) add(`area(gl, ${pts(g)}, ${c('glue')}, 30);`)
 
@@ -79,13 +87,13 @@ function newLayer(name) { var l = doc.layers.add(); l.name = name; return l; }`)
 
   add(`var crease = spot("${LINE.fold.spot}", ${LINE.fold.cmyk.join(', ')});`)
   add('var fl = newLayer("Fold");')
-  for (const f of geom.folds) add(`line(fl, ${pts(f)}, false, crease, 0.5, ${dashPt(FOLD_DASH)});`)
+  for (const f of geom.folds) add(`tool(line(fl, ${pts(f)}, false, crease, 0.5, ${dashPt(FOLD_DASH)}));`)
 
   add(`var cutc = spot("${LINE.cut.spot}", ${LINE.cut.cmyk.join(', ')});`)
   add('var cl = newLayer("Cut");')
   for (const cut of geom.cuts) {
     const closed = cut.length > 2 && cut[0][0] === cut[cut.length - 1][0] && cut[0][1] === cut[cut.length - 1][1]
-    add(`line(cl, ${pts(cut)}, ${closed}, cutc, 0.5);`)
+    add(`tool(line(cl, ${pts(cut)}, ${closed}, cutc, 0.5));`)
   }
 
   add('var nl = newLayer("Panel names");')

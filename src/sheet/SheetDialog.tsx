@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { composeArtwork, sharpSide } from '../artwork/placement'
 import { boundsOf, overlapArea, type DielineGeometry } from '../dieline/geometry'
 import { safeName, saveFile } from '../export/save'
+import type { Pt } from '../dieline/types'
 import { useStore } from '../store'
 import { BOARD } from '../three/textures'
 import { LengthField, NumberField, SelectField } from '../ui/fields'
@@ -32,7 +33,7 @@ interface Row {
 }
 
 /** Shows how many copies fit on a printing sheet, and how many sheets a job takes. */
-export function SheetDialog({ geom, name, onClose }: { geom: DielineGeometry; name: string; onClose: () => void }) {
+export function SheetDialog({ geom, bare, name, onClose }: { geom: DielineGeometry; bare: Pt[][]; name: string; onClose: () => void }) {
   const { sheet: plan, units, artwork, placement, look, set, notify } = useStore()
   const change = (patch: Partial<typeof plan>) => set({ sheet: { ...useStore.getState().sheet, ...patch } })
   const [rows, setRows] = useState<Row[]>([])
@@ -87,8 +88,8 @@ export function SheetDialog({ geom, name, onClose }: { geom: DielineGeometry; na
   const best = working ? null : [...rows].filter((r) => r.copies.length).sort((a, b) => b.used - a.used)[0]
 
   const sheet: Sheet | null = row ? { w: row.w, h: row.h, margin: plan.margin } : null
-  const lines = useMemo(() => (row && sheet ? sheetSvg(geom, sheet, row.copies, false) : ''), [geom, row, plan.margin]) // eslint-disable-line react-hooks/exhaustive-deps
   const board = look === 'kraft' ? BOARD.kraft.outside : '#ffffff'
+  const lines = useMemo(() => (row && sheet ? sheetSvg(geom, sheet, row.copies, false, { areas: artwork ? bare : [], board }) : ''), [geom, row, plan.margin, bare, artwork, board]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const picture = useMemo(() => (artwork ? composeArtwork(artwork.canvas, placement, geom.doc, board, 700).toDataURL('image/jpeg', 0.85) : null), [artwork, placement, geom, board])
 
@@ -99,7 +100,7 @@ export function SheetDialog({ geom, name, onClose }: { geom: DielineGeometry; na
       await new Promise((r) => setTimeout(r, 30))
       const note = `${name} · ${row.copies.length} per sheet · ${row.w} × ${row.h} mm`
       const art = kind === 'pdf' && artwork ? composeArtwork(artwork.canvas, placement, geom.doc, board, sharpSide(artwork, placement, geom.doc)) : null
-      const data = kind === 'pdf' ? sheetPdf(geom, sheet, row.copies, note, art) : sheetSvg(geom, sheet, row.copies, true)
+      const data = kind === 'pdf' ? sheetPdf(geom, sheet, row.copies, note, art, bare) : sheetSvg(geom, sheet, row.copies, true, { areas: bare, board })
       const path = await saveFile(`${safeName(name) || 'design'}_sheet_${row.copies.length}up_${Math.round(row.w)}x${Math.round(row.h)}.${kind}`, data)
       if (path) notify(`Saved ${path.split(/[\\/]/).pop()}`, 'ok', /[\\/]/.test(path) ? path : undefined)
     } catch (err) {

@@ -10,6 +10,8 @@ import type { Clip } from '../video/timeline'
 export interface Styling extends PaperChoice {
   bleed: number
   safe: number
+  glueFree: boolean
+  glueInk: number
   look: Look
   finish: Finish
   lighting: Lighting
@@ -19,7 +21,7 @@ export interface Styling extends PaperChoice {
 }
 
 /** How styling was saved up to version 0.5: with one effect, no stickers and no paper texture. */
-export type OldStyling = Omit<Styling, 'effects' | 'stickers' | keyof PaperChoice> & Partial<Styling> & { foilStyle?: FoilStyle; relief?: Relief }
+export type OldStyling = Omit<Styling, 'effects' | 'stickers' | 'glueFree' | 'glueInk' | keyof PaperChoice> & Partial<Styling> & { foilStyle?: FoilStyle; relief?: Relief }
 
 export interface VideoSettings {
   clips: Clip[]
@@ -62,7 +64,7 @@ export interface Project {
 export function currentStyling(p: Pick<Project, 'styling' | 'files'>): Styling {
   const { foilStyle, relief, ...s } = p.styling
   const old: Effect[] = p.files.foil ? [{ id: FIRST_EFFECT, foil: foilStyle ?? 'gold', relief: relief ?? 'flat', from: 'file', colour: '#000000', reach: 18 }] : []
-  return { ...s, effects: s.effects ?? old, stickers: s.stickers ?? [], paper: s.paper ?? 'smooth', paperDepth: s.paperDepth ?? 50, paperSize: s.paperSize ?? 25 }
+  return { ...s, effects: s.effects ?? old, stickers: s.stickers ?? [], paper: s.paper ?? 'smooth', paperDepth: s.paperDepth ?? 50, paperSize: s.paperSize ?? 25, glueFree: s.glueFree ?? true, glueInk: s.glueInk ?? 2 }
 }
 
 /*

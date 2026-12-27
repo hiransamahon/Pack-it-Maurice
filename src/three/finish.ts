@@ -108,9 +108,12 @@ function withRelief(material: THREE.MeshPhysicalMaterial) {
  */
 export class Packaging {
   readonly materials: BoardMaterials
+  /** The same, for when glue flaps are printed like the rest. */
+  readonly inked: BoardMaterials
   private outside = new THREE.MeshPhysicalMaterial({ side: THREE.FrontSide })
   private inside = new THREE.MeshStandardMaterial({ side: THREE.BackSide, roughness: 0.9 })
   private edge = new THREE.MeshStandardMaterial({ roughness: 0.95 })
+  private bare = new THREE.MeshStandardMaterial({ roughness: 0.88 })
   private maps = [new LightMap(768), new LightMap(384)]
   private relief = withRelief(this.outside)
   private layers: Layers
@@ -120,7 +123,9 @@ export class Packaging {
     this.layers = new Layers(gl)
     withLight(this.outside, this.maps[0])
     withLight(this.inside, this.maps[1])
-    this.materials = { outside: this.outside, inside: this.inside, edge: this.edge }
+    withLight(this.bare, this.maps[0])
+    this.materials = { outside: this.outside, glue: this.bare, inside: this.inside, edge: this.edge }
+    this.inked = { ...this.materials, glue: this.outside }
   }
 
   apply(o: FinishOptions) {
@@ -128,6 +133,7 @@ export class Packaging {
     const board = (o.look === 'kraft' ? BOARD.kraft : BOARD.white)
     this.inside.color.set(board.inside)
     this.edge.color.set(board.edge)
+    this.bare.color.set(board.outside)
 
     if (this.print?.canvas !== o.print) {
       this.print?.map.dispose()
@@ -163,7 +169,7 @@ export class Packaging {
   }
 
   dispose() {
-    for (const x of [this.outside, this.inside, this.edge, ...this.maps, this.layers]) x.dispose()
+    for (const x of [this.outside, this.inside, this.edge, this.bare, ...this.maps, this.layers]) x.dispose()
     this.print?.map.dispose()
     this.print = null
   }

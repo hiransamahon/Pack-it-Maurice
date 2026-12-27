@@ -24,7 +24,7 @@ export type Relief = 'flat' | 'raised' | 'pressed'
 export const DEFAULT_BACKDROP = '#eef5fc'
 
 /** How a new packaging looks to begin with. */
-export const STYLING = { bleed: 3, safe: 3, look: 'names', finish: 'satin', lighting: 'studio', backdrop: DEFAULT_BACKDROP, paper: 'smooth' as Paper, paperDepth: 50, paperSize: 25, effects: [] as Effect[], stickers: [] as Sticker[] } as const
+export const STYLING = { bleed: 3, safe: 3, glueFree: true, glueInk: 2, look: 'names', finish: 'satin', lighting: 'studio', backdrop: DEFAULT_BACKDROP, paper: 'smooth' as Paper, paperDepth: 50, paperSize: 25, effects: [] as Effect[], stickers: [] as Sticker[] } as const
 
 /** What she is asking Claude for. Kept between visits, because she leaves the app to talk to Claude. */
 export interface Idea {
@@ -58,6 +58,9 @@ interface State extends PaperChoice {
   units: Units
   bleed: number
   safe: number
+  /** Keep glue areas free of ink and varnish, apart from a strip of `glueInk` mm next to the fold. */
+  glueFree: boolean
+  glueInk: number
   look: Look
   finish: Finish
   lighting: Lighting
@@ -214,6 +217,8 @@ export const useStore = create<State>()(
           units: s.units,
           bleed: s.bleed,
           safe: s.safe,
+          glueFree: s.glueFree,
+          glueInk: s.glueInk,
           look: s.look,
           finish: s.finish,
           lighting: s.lighting,

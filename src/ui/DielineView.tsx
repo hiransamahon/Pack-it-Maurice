@@ -6,6 +6,7 @@ import { buildSvg, LINE } from '../export/svg'
 import { useStore, type LayerKey } from '../store'
 import { colourAt } from '../surface/compose'
 import { stickerSlot, type Sticker } from '../surface/types'
+import { BOARD } from '../three/textures'
 import { ArtworkHandles } from './ArtworkHandles'
 import { LockIcon } from './icons'
 
@@ -21,7 +22,7 @@ const CHIPS: { key: LayerKey; label: string; color: string }[] = [
 const PADDING = 24 // the same as .dieline-sheet in styles.css
 
 /** Flat dieline with pan (drag) and zoom (scroll, or two fingers). */
-function DielineView({ geom }: { geom: DielineGeometry }) {
+function DielineView({ geom, bare }: { geom: DielineGeometry; bare: Pt[][] }) {
   const hidden = useStore((s) => s.hiddenLayers)
   const toggle = useStore((s) => s.toggleLayer)
   const artwork = useStore((s) => s.artwork)
@@ -41,7 +42,10 @@ function DielineView({ geom }: { geom: DielineGeometry }) {
   const fingers = useRef(new Map<number, Pt>())
   const canvas = useRef<HTMLDivElement>(null)
 
-  const svg = useMemo(() => buildSvg(geom, { forExport: false, hidden, marks }), [geom, hidden, marks])
+  // Only worth showing where there is ink to keep away.
+  const board = useStore((s) => (s.look === 'kraft' ? BOARD.kraft : BOARD.white).outside)
+  const inked = artwork !== null && showArt
+  const svg = useMemo(() => buildSvg(geom, { forExport: false, hidden, marks, bare: inked ? { areas: bare, board } : undefined }), [geom, hidden, marks, bare, board, inked])
   const { doc } = geom
   const { w: W, h: H } = boardSize(doc)
   const frame = `${doc.minX} ${doc.minY} ${W} ${H}`
