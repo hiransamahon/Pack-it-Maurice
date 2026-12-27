@@ -83,7 +83,7 @@ function GrainField({ geom, choice, paper, onChange }: { geom: DielineGeometry; 
     ? value === 'free'
       ? 'No direction is marked, so tell the printer if the box has to carry weight.'
       : !walls
-        ? 'An arrow on the template shows the direction.'
+        ? 'An arrow on the template shows the direction, and Sheet layout keeps to it.'
         : lying
           ? 'Most of the flutes would lie on their side. That makes a box much easier to crush.'
           : share > 95
@@ -91,7 +91,7 @@ function GrainField({ geom, choice, paper, onChange }: { geom: DielineGeometry; 
             : `The flutes stand upright in about ${share}% of the walls. That is the most this shape allows.`
     : value === 'auto'
       ? 'For thin board, printers want different directions. Ask yours, then choose it here to mark it on the template.'
-      : 'An arrow on the template shows the direction.'
+      : 'An arrow on the template shows the direction, and Sheet layout keeps to it.'
   return (
     <>
       <SelectField
@@ -420,7 +420,7 @@ function Editor() {
       )}
 
       <ExportDialog />
-      {planning && <SheetDialog geom={geom} bare={bare} name={name || template.name} onClose={() => setPlanning(false)} />}
+      {planning && <SheetDialog geom={geom} bare={bare} grain={grain} name={name || template.name} onClose={() => setPlanning(false)} />}
     </div>
   )
 }

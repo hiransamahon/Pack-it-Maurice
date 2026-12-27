@@ -2,40 +2,78 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { composeArtwork, sharpSide } from '../artwork/placement'
 import { boundsOf, overlapArea, type DielineGeometry } from '../dieline/geometry'
 import { safeName, saveFile } from '../export/save'
+import type { Axis, Grain } from '../dieline/grain'
 import type { Pt } from '../dieline/types'
-import { useStore } from '../store'
+import { toDisplay, useStore } from '../store'
 import { BOARD } from '../three/textures'
-import { LengthField, NumberField, SelectField } from '../ui/fields'
+import { LengthField, NumberField, Segmented, SelectField } from '../ui/fields'
 import { onSheet, sheetPdf, sheetSvg, type Sheet } from './files'
 import { nester, type Copy, type Nester } from './nest'
 
-/** Sheet sizes in mm, longest side first so that boxes lie the way a press takes them. */
-const SIZES: { id: string; name: string; w: number; h: number }[] = [
-  { id: 'a4', name: 'A4', w: 297, h: 210 },
-  { id: 'a3', name: 'A3', w: 420, h: 297 },
-  { id: 'sra3', name: 'SRA3', w: 450, h: 320 },
-  { id: 'a2', name: 'A2', w: 594, h: 420 },
-  { id: 'sra2', name: 'SRA2', w: 640, h: 450 },
-  { id: 'b2', name: 'B2', w: 707, h: 500 },
-  { id: 'b1', name: 'B1', w: 1000, h: 707 },
-  { id: 'mat', name: 'Cutting mat 30 × 30 cm', w: 305, h: 305 },
-]
+interface Size {
+  id: string
+  name: string
+  /** The size in words, for the menu and the files. */
+  size: string
+  w: number
+  h: number
+}
+type Region = 'metric' | 'us'
+
+const mm = (id: string, name: string, w: number, h: number): Size => ({ id, name, size: `${w} × ${h} mm`, w, h })
+/** American sizes are named by their inches, short side first. */
+const inch = (a: number, b: number, name = `${a} × ${b} in`): Size => ({ id: `us${a}x${b}`, name, size: `${a} × ${b} in`, w: b * 25.4, h: a * 25.4 })
+
+/** Common sheet sizes, longest side first so that boxes lie the way a press takes them. */
+const SIZES: Record<Region, Size[]> = {
+  metric: [
+    mm('a4', 'A4', 297, 210),
+    mm('a3', 'A3', 420, 297),
+    mm('sra3', 'SRA3', 450, 320),
+    mm('a2', 'A2', 594, 420),
+    mm('sra2', 'SRA2', 640, 450),
+    mm('b2', 'B2', 707, 500),
+    mm('b2plus', 'B2+', 750, 530),
+    mm('b1', 'B1', 1000, 707),
+    mm('b1plus', 'B1+', 1020, 720),
+    mm('b1xl', 'B1 XL', 1050, 750),
+    { ...mm('mat', 'Cutting mat', 305, 305), size: '30 × 30 cm' },
+  ],
+  us: [
+    inch(12, 18),
+    inch(13, 19),
+    inch(19, 25),
+    inch(20, 26),
+    inch(23, 35),
+    inch(25, 38),
+    inch(26, 40),
+    inch(28, 40),
+    inch(48, 96),
+    { ...mm('usmat', 'Cutting mat', 305, 305), size: '12 × 12 in' },
+  ],
+}
+const USUAL: Record<Region, string> = { metric: 'sra3', us: 'us13x19' }
+/** The size list to show: the one she picked, or else the one that goes with her units. */
+const regionOf = (plan: { region?: Region; size: string }, units: string): Region => plan.region ?? (units === 'in' ? 'us' : 'metric')
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`
 
-interface Row {
-  id: string
-  name: string
-  w: number
-  h: number
+interface Row extends Size {
   copies: Copy[]
   used: number
+  /** Which way the grain or flutes of the sheet have to run for this layout. */
+  grain: Axis | null
+  /** How many would fit if copies could be turned any way. */
+  loose: number
 }
 
 /** Shows how many copies fit on a printing sheet, and how many sheets a job takes. */
-export function SheetDialog({ geom, bare, name, onClose }: { geom: DielineGeometry; bare: Pt[][]; name: string; onClose: () => void }) {
+export function SheetDialog({ geom, bare, grain, name, onClose }: { geom: DielineGeometry; bare: Pt[][]; grain: Grain | null; name: string; onClose: () => void }) {
   const { sheet: plan, units, artwork, placement, look, set, notify } = useStore()
   const change = (patch: Partial<typeof plan>) => set({ sheet: { ...useStore.getState().sheet, ...patch } })
+  const region = regionOf(plan, units)
+  const chosen = plan.size === 'custom' || SIZES[region].some((q) => q.id === plan.size) ? plan.size : USUAL[region]
+  const own: Size = { id: 'custom', name: 'Your own size', size: units === 'in' ? `${toDisplay(plan.w, 'in')} × ${toDisplay(plan.h, 'in')} in` : `${toDisplay(plan.w, 'mm')} × ${toDisplay(plan.h, 'mm')} mm`, w: plan.w, h: plan.h }
   const [rows, setRows] = useState<Row[]>([])
   const [working, setWorking] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -57,16 +95,29 @@ export function SheetDialog({ geom, bare, name, onClose }: { geom: DielineGeomet
       await new Promise((r) => setTimeout(r, 120))
       if (!live) return
       let nest: Nester
-      const all = [{ id: 'custom', name: 'Your own size', w: plan.w, h: plan.h }, ...SIZES]
+      const all = [own, ...SIZES[region]]
       // The chosen size first.
-      all.sort((a, b) => Number(b.id === plan.size) - Number(a.id === plan.size))
+      all.sort((a, b) => Number(b.id === chosen) - Number(a.id === chosen))
       const found: Row[] = []
       nest = nester(geom.bleed, plan.gap)
       for (const s of all) {
         await pause()
         if (!live) return
-        const copies = nest.fit(s.w - 2 * plan.margin, s.h - 2 * plan.margin)
-        found.push({ ...s, copies, used: (copies.length * boxArea) / (s.w * s.h) })
+        const [W, H] = [s.w - 2 * plan.margin, s.h - 2 * plan.margin]
+        const any = nest.fit(W, H)
+        let copies = any
+        let runs: Axis | null = null
+        if (grain) {
+          // Try the ways the sheet's own grain may run, along its long side first.
+          const long: Axis = s.w >= s.h ? 'x' : 'y'
+          const ways: Axis[] = s.w === s.h || plan.run === 'long' ? [long] : plan.run === 'short' ? [long === 'x' ? 'y' : 'x'] : long === 'x' ? ['x', 'y'] : ['y', 'x']
+          copies = []
+          for (const way of ways) {
+            const got = nest.fit(W, H, way === grain.axis ? 0 : 90)
+            if (!runs || got.length > copies.length) [copies, runs] = [got, way]
+          }
+        }
+        found.push({ ...s, copies, used: (copies.length * boxArea) / (s.w * s.h), grain: runs, loose: Math.max(any.length, copies.length) })
         setRows([...found])
       }
       setWorking(false)
@@ -79,26 +130,35 @@ export function SheetDialog({ geom, bare, name, onClose }: { geom: DielineGeomet
     return () => {
       live = false
     }
-  }, [geom, plan.gap, plan.margin, plan.w, plan.h, boxArea]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [geom, plan.gap, plan.margin, plan.w, plan.h, plan.run, grain, region, boxArea]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const row = rows.find((r) => r.id === plan.size)
+  const row = rows.find((r) => r.id === chosen)
   const needed = Math.ceil(plan.quantity * (1 + plan.spare / 100))
   const sheets = (r: Row) => (r.copies.length ? Math.ceil(needed / r.copies.length) : 0)
   // The size that wastes the least board, among those that hold at least one copy.
   const best = working ? null : [...rows].filter((r) => r.copies.length).sort((a, b) => b.used - a.used)[0]
 
-  const sheet: Sheet | null = row ? { w: row.w, h: row.h, margin: plan.margin } : null
+  const sheet: Sheet | null = row ? { w: row.w, h: row.h, margin: plan.margin, grain: row.grain } : null
   const board = look === 'kraft' ? BOARD.kraft.outside : '#ffffff'
   const lines = useMemo(() => (row && sheet ? sheetSvg(geom, sheet, row.copies, false, { areas: artwork ? bare : [], board }) : ''), [geom, row, plan.margin, bare, artwork, board]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const picture = useMemo(() => (artwork ? composeArtwork(artwork.canvas, placement, geom.doc, board, 700).toDataURL('image/jpeg', 0.85) : null), [artwork, placement, geom, board])
+
+  const inches = chosen === 'custom' ? units === 'in' : region === 'us'
+  /** For example "Flutes along the 1000 mm side": plain words, because suppliers don't agree on which number comes first. */
+  const direction = (r: Row) => {
+    if (!grain || !r.grain) return ''
+    if (Math.abs(r.w - r.h) < 0.5) return `${grain.word} along one side`
+    const side = r.grain === 'x' ? r.w : r.h
+    return `${grain.word} along the ${inches ? `${toDisplay(side, 'in')} in` : `${toDisplay(side, 'mm')} mm`} side`
+  }
 
   const save = async (kind: 'pdf' | 'svg') => {
     if (!row || !sheet) return
     setSaving(true)
     try {
       await new Promise((r) => setTimeout(r, 30))
-      const note = `${name} · ${row.copies.length} per sheet · ${row.w} × ${row.h} mm`
+      const note = `${name} · ${row.copies.length} per sheet · ${row.size}${row.grain ? ` · ${direction(row).toLowerCase()}` : ''}`
       const art = kind === 'pdf' && artwork ? composeArtwork(artwork.canvas, placement, geom.doc, board, sharpSide(artwork, placement, geom.doc)) : null
       const data = kind === 'pdf' ? sheetPdf(geom, sheet, row.copies, note, art, bare) : sheetSvg(geom, sheet, row.copies, true, { areas: bare, board })
       const path = await saveFile(`${safeName(name) || 'design'}_sheet_${row.copies.length}up_${Math.round(row.w)}x${Math.round(row.h)}.${kind}`, data)
@@ -146,7 +206,9 @@ export function SheetDialog({ geom, bare, name, onClose }: { geom: DielineGeomet
                 </div>
               ) : (
                 <p className="muted">
-                  This is too big for {row.name}. It needs at least {Math.ceil(b.maxX - b.minX + 2 * plan.margin)} × {Math.ceil(b.maxY - b.minY + 2 * plan.margin)} mm. Choose a larger sheet.
+                  {grain && row.loose > 0
+                    ? `This only fits on ${row.name} the other way round, which would turn the ${grain.word.toLowerCase()} in the box. Let the sheet run the other way, or choose a larger one.`
+                    : `This is too big for ${row.name}. It needs at least ${Math.ceil(b.maxX - b.minX + 2 * plan.margin)} × ${Math.ceil(b.maxY - b.minY + 2 * plan.margin)} mm. Choose a larger sheet.`}
                 </p>
               )
             ) : (
@@ -164,15 +226,34 @@ export function SheetDialog({ geom, bare, name, onClose }: { geom: DielineGeomet
                 </span>
               </div>
             )}
+            {row && row.copies.length > 0 && grain && (
+              <p className="muted small">
+                <b>{direction(row)} of the sheet.</b> Every copy lies the right way round.
+                {row.loose > row.copies.length && ` If the direction didn't matter, ${row.loose} would fit.`}
+              </p>
+            )}
             <div className="pair">
               <NumberField label="Copies needed" value={plan.quantity} min={1} max={1000000} onChange={(quantity) => change({ quantity })} />
               <NumberField label="Spare" unit="%" value={plan.spare} min={0} max={50} onChange={(spare) => change({ spare })} help="Extra copies, because some are always lost while setting up the press." />
             </div>
-            <SelectField label="Sheet" value={plan.size} onChange={(size) => change({ size })} options={[...SIZES.map((s) => ({ value: s.id, label: s.id === 'mat' ? s.name : `${s.name} · ${s.w} × ${s.h} mm` })), { value: 'custom', label: 'Your own size' }]} />
-            {plan.size === 'custom' && (
+            <Segmented fill small value={region} onChange={(next) => change({ region: next, size: chosen === 'custom' ? 'custom' : USUAL[next] })} options={[{ value: 'metric', label: 'Metric sheets' }, { value: 'us', label: 'US sheets' }]} />
+            <SelectField label="Sheet" value={chosen} onChange={(size) => change({ size })} options={[...SIZES[region].map((s) => ({ value: s.id, label: s.name === s.size ? s.name : `${s.name} · ${s.size}` })), { value: 'custom', label: 'Your own size' }]} />
+            {grain && (
+              <SelectField
+                label={`${grain.word} of the sheet run`}
+                value={plan.run}
+                onChange={(run) => change({ run: run as typeof plan.run })}
+                options={[
+                  { value: 'best', label: 'Whichever way fits more' },
+                  { value: 'long', label: 'Along the long side' },
+                  { value: 'short', label: 'Along the short side' },
+                ]}
+              />
+            )}
+            {chosen === 'custom' && (
               <div className="pair">
-                <LengthField label="Width" units={units} valueMm={plan.w} minMm={50} maxMm={2000} onChange={(w) => change({ w })} />
-                <LengthField label="Height" units={units} valueMm={plan.h} minMm={50} maxMm={2000} onChange={(h) => change({ h })} />
+                <LengthField label="Width" units={units} valueMm={plan.w} minMm={50} maxMm={2500} onChange={(w) => change({ w })} />
+                <LengthField label="Height" units={units} valueMm={plan.h} minMm={50} maxMm={2500} onChange={(h) => change({ h })} />
               </div>
             )}
             <div className="pair">
@@ -190,12 +271,12 @@ export function SheetDialog({ geom, bare, name, onClose }: { geom: DielineGeomet
                 </tr>
               </thead>
               <tbody>
-                {[...SIZES, ...(plan.size === 'custom' ? [{ id: 'custom', name: 'Your own size' }] : [])].map((s) => {
+                {[...SIZES[region], ...(chosen === 'custom' ? [own] : [])].map((s) => {
                   const r = rows.find((q) => q.id === s.id)
                   return (
-                    <tr key={s.id} className={`${s.id === plan.size ? 'active' : ''} ${r && !r.copies.length ? 'none' : ''}`} onClick={() => change({ size: s.id })}>
+                    <tr key={s.id} className={`${s.id === chosen ? 'active' : ''} ${r && !r.copies.length ? 'none' : ''}`} onClick={() => change({ size: s.id })}>
                       <td>
-                        {s.id === 'mat' ? 'Cutting mat' : s.name}
+                        {s.name}
                         {best?.id === s.id && <em>least waste</em>}
                       </td>
                       <td>{r ? r.copies.length || '–' : '…'}</td>

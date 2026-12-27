@@ -1,4 +1,5 @@
 import { boundsOf, type DielineGeometry } from '../dieline/geometry'
+import { grainArrow, type Axis } from '../dieline/grain'
 import type { Pt } from '../dieline/types'
 import { CREASE, CUT, WHITE } from '../export/pdf'
 import { PdfFile, REGISTRATION, type PdfPage } from '../export/pdfFile'
@@ -9,7 +10,11 @@ export interface Sheet {
   w: number
   h: number
   margin: number
+  /** Which way the sheet's grain or flutes must run for this layout. */
+  grain?: Axis | null
 }
+
+const arrowOn = (s: Sheet): Pt[][] => (s.grain && s.margin >= 5 ? grainArrow({ minX: 0, minY: 0, maxX: s.w, maxY: s.h }, s.grain, s.margin / 2, true).lines : [])
 
 /** Moves a point of the dieline to where it lies in one copy on the sheet. */
 export function onSheet(geom: DielineGeometry, sheet: Sheet, c: Copy): (p: Pt) => Pt {
@@ -53,6 +58,7 @@ export function sheetPdf(geom: DielineGeometry, sheet: Sheet, copies: Copy[], no
   const every = (lines: Pt[][]) => copies.flatMap((c) => lines.map((l) => l.map(onSheet(geom, sheet, c))))
   const finish = (page: PdfPage, text: string) => {
     page.layer('Marks', () => page.lines(crosses(sheet), { ink: REGISTRATION, width: 0.25 }))
+    if (arrowOn(sheet).length) page.layer(LINE.grain.name, () => page.lines(arrowOn(sheet), { ink: [0, 0, 0, 60], width: 0.8 }))
     if (sheet.margin >= 5) page.layer('Note', () => page.text(text, [w / 2, h - sheet.margin / 2 + 1], 2.5, [0, 0, 0, 60], { centre: true }))
   }
 
@@ -95,6 +101,7 @@ export function sheetSvg(geom: DielineGeometry, sheet: Sheet, copies: Copy[], fo
     layer('Fold', `<path d="${each(geom.folds, false)}" fill="none" stroke="${LINE.fold.color}" ${width(0.15, 0.9)} stroke-dasharray="${FOLD_DASH.join(' ')}"/>`) +
     layer('Cut', `<path d="${each(geom.cuts, false)}" fill="none" stroke="${LINE.cut.color}" ${width(0.15, 1.1)}/>`) +
     layer('Marks', `<path d="${crosses(sheet).map((l) => path(l, false)).join('')}" fill="none" stroke="#000" ${width(0.1, 0.8)}/>`) +
+    (arrowOn(sheet).length ? layer(LINE.grain.name, `<path d="${arrowOn(sheet).map((l) => path(l, false)).join('')}" fill="none" stroke="${LINE.grain.color}" ${width(0.3, 1.8)} stroke-linecap="round" stroke-linejoin="round"/>`) : '') +
     '</svg>'
   )
 }

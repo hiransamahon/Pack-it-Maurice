@@ -44,6 +44,10 @@ export function findTemplate(id: string, designs: SavedDesign[]): Template | nul
 /** The last used printing sheet. A preference, so it is shared by all packagings. */
 export interface SheetPlan {
   size: string
+  /** Which list of sizes to show. Follows the units until she picks one. */
+  region?: 'metric' | 'us'
+  /** Which way the grain or flutes of the sheets run, or whatever fits most copies. */
+  run: 'best' | 'long' | 'short'
   /** Only for the "your own size" sheet. */
   w: number
   h: number
@@ -146,7 +150,7 @@ export const useStore = create<State>()(
       chosen: null,
       designs: [],
       idea: NO_IDEA,
-      sheet: { size: 'sra3', w: 600, h: 400, margin: 10, gap: 1, quantity: 100, spare: 5 },
+      sheet: { size: 'sra3', run: 'best', w: 600, h: 400, margin: 10, gap: 1, quantity: 100, spare: 5 },
       toast: null,
 
       setTemplate: (id) => {
@@ -242,7 +246,7 @@ export const useStore = create<State>()(
         const designs = (p.designs ?? []).filter((d) => d?.id && typeof d.source === 'string' && designTemplate(d))
         for (const d of designs) params[d.id] = { ...defaultParams(designTemplate(d)!), ...(p.params?.[d.id] ?? {}) }
         const templateId = findTemplate(p.templateId ?? '', designs) ? p.templateId! : current.templateId
-        return { ...current, ...p, effects: [], stickers: [], designs, idea: { ...NO_IDEA, ...p.idea }, params, templateId }
+        return { ...current, ...p, effects: [], stickers: [], designs, idea: { ...NO_IDEA, ...p.idea }, sheet: { ...current.sheet, ...p.sheet }, params, templateId }
       },
     },
   ),

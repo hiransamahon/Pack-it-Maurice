@@ -174,7 +174,8 @@ const turned = (c: Copy, by: 90 | 270): Copy['angle'] => ((c.angle + by) % 360) 
 
 /** Prepared once per shape, then used for any number of sheet sizes. */
 export interface Nester {
-  fit: (W: number, H: number) => Copy[]
+  /** `lie` keeps every copy upright (0) or on its side (90), for board with a grain. Left out, they may be mixed. */
+  fit: (W: number, H: number, lie?: 0 | 90) => Copy[]
 }
 
 export function nester(shape: Pt[][], gap: number): Nester {
@@ -192,10 +193,11 @@ export function nester(shape: Pt[][], gap: number): Nester {
   ]
 
   /** Tries the best patterns on an area, with rows running across and along it. */
-  const plain = (W: number, H: number, tries: number): Copy[] => {
+  const plain = (W: number, H: number, tries: number, lie?: 0 | 90): Copy[] => {
     let best: Copy[] = []
     for (const { box, list, base } of kinds)
       for (const along of [false, true]) {
+        if (lie !== undefined && (base === 90) !== along !== (lie === 90)) continue
         const [w, h] = along ? [H, W] : [W, H]
         if (Math.min(box.w, box.h) > Math.min(w, h) || Math.max(box.w, box.h) > Math.max(w, h)) continue
         for (const p of list.slice(0, tries)) {
@@ -210,8 +212,8 @@ export function nester(shape: Pt[][], gap: number): Nester {
 
   const half = (c: Copy) => (c.angle % 180 ? { x: kinds[1].box.w / 2, y: kinds[1].box.h / 2 } : { x: kinds[0].box.w / 2, y: kinds[0].box.h / 2 })
   return {
-    fit(W, H) {
-      let best = plain(W, H, 60)
+    fit(W, H, lie) {
+      let best = plain(W, H, 60, lie)
       // Two blocks in different directions can use a strip that one pattern leaves empty.
       const small = Math.min(kinds[0].box.w, kinds[0].box.h)
       for (const vertical of [true, false]) {
@@ -219,10 +221,10 @@ export function nester(shape: Pt[][], gap: number): Nester {
         for (let k = 1; k < 12; k++) {
           const cut = (long * k) / 12
           if (cut < small || long - cut < small) continue
-          const a = vertical ? plain(cut, H, 10) : plain(W, cut, 10)
+          const a = vertical ? plain(cut, H, 10, lie) : plain(W, cut, 10, lie)
           if (!a.length) continue
           const end = Math.max(...a.map((c) => (vertical ? c.x + half(c).x : c.y + half(c).y)))
-          const rest = vertical ? plain(W - end, H, 10) : plain(W, H - end, 10)
+          const rest = vertical ? plain(W - end, H, 10, lie) : plain(W, H - end, 10, lie)
           if (a.length + rest.length > best.length) best = [...a, ...rest.map((c) => (vertical ? { ...c, x: c.x + end } : { ...c, y: c.y + end }))]
         }
       }
